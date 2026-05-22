@@ -33,6 +33,9 @@ const isUsableRemoteAppData = (data: Partial<AppData> | null | undefined): data 
       Array.isArray(data.shoppingItems) &&
       Array.isArray(data.mealPlan) &&
       Array.isArray(data.consumptionHistory) &&
+      data.preferenceMemory &&
+      Array.isArray(data.recipeBookSources) &&
+      Array.isArray(data.bookRecipes) &&
       Array.isArray(data.stores) &&
       Array.isArray(data.storePriceRecords) &&
       data.updatedAt,

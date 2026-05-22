@@ -6,6 +6,7 @@ import { MealsPage } from './pages/MealsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ShoppingPage } from './pages/ShoppingPage';
 import { createDefaultData } from './data/defaultData';
+import { updateMemoryFromMeal } from './lib/behavior';
 import { isoInDays } from './lib/date';
 import { newId } from './lib/format';
 import { generateMealSuggestions } from './lib/meals';
@@ -15,6 +16,7 @@ import { parseTicketText, type ParsedTicketItem } from './lib/ticketParser';
 import type {
   AppData,
   AppView,
+  BookRecipe,
   ConsumptionAction,
   ConsumptionHistoryItem,
   FoodCategory,
@@ -22,6 +24,7 @@ import type {
   GroceryStore,
   OpeningTimeRange,
   MealSuggestion,
+  RecipeBookSource,
   ShoppingItem,
   StorageIcon,
   StorePriceRecord,
@@ -358,7 +361,13 @@ function App() {
   const generateSuggestions = () => {
     updateData((current) => ({
       ...current,
-      mealSuggestions: generateMealSuggestions(current.foods, current.profile, current.shoppingItems),
+      mealSuggestions: generateMealSuggestions(
+        current.foods,
+        current.profile,
+        current.shoppingItems,
+        current.preferenceMemory,
+        current.bookRecipes,
+      ),
     }));
   };
 
@@ -412,6 +421,7 @@ function App() {
           })),
         ...current.consumptionHistory,
       ].slice(0, 80),
+      preferenceMemory: updateMemoryFromMeal(current.preferenceMemory, suggestion, 'aimé'),
       mealPlan: [
         {
           id: newId('meal'),
@@ -432,6 +442,45 @@ function App() {
     updateData((current) => ({
       ...current,
       mealSuggestions: current.mealSuggestions.filter((suggestion) => suggestion.id !== suggestionId),
+    }));
+  };
+
+  const recordMealFeedback = (suggestion: MealSuggestion, feedback: 'aimé' | 'bof' | 'pas aimé') => {
+    updateData((current) => ({
+      ...current,
+      preferenceMemory: updateMemoryFromMeal(current.preferenceMemory, suggestion, feedback),
+    }));
+  };
+
+  const addRecipeSource = (source: Omit<RecipeBookSource, 'id' | 'addedAt' | 'enabled'>) => {
+    updateData((current) => ({
+      ...current,
+      recipeBookSources: [
+        {
+          id: newId('recipe-source'),
+          title: source.title,
+          author: source.author,
+          notebookLmUrl: source.notebookLmUrl,
+          notes: source.notes,
+          enabled: true,
+          addedAt: new Date().toISOString(),
+        },
+        ...current.recipeBookSources,
+      ],
+    }));
+  };
+
+  const addBookRecipe = (recipe: Omit<BookRecipe, 'id' | 'addedAt'>) => {
+    updateData((current) => ({
+      ...current,
+      bookRecipes: [
+        {
+          id: newId('book-recipe'),
+          ...recipe,
+          addedAt: new Date().toISOString(),
+        },
+        ...current.bookRecipes,
+      ],
     }));
   };
 
@@ -567,10 +616,16 @@ function App() {
       {activeView === 'meals' ? (
         <MealsPage
           suggestions={data.mealSuggestions}
+          preferenceMemory={data.preferenceMemory}
+          recipeBookSources={data.recipeBookSources}
+          bookRecipes={data.bookRecipes}
           onGenerate={generateSuggestions}
           onCook={cookMeal}
           onAddMissing={addMissingToShopping}
           onDislike={dislikeMeal}
+          onFeedback={recordMealFeedback}
+          onAddRecipeSource={addRecipeSource}
+          onAddBookRecipe={addBookRecipe}
         />
       ) : null}
 

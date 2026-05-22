@@ -1,4 +1,5 @@
 import { createDefaultData } from '../data/defaultData';
+import { createDefaultPreferenceMemory } from './behavior';
 import type { AppData } from '../types';
 
 const STORAGE_KEY = 'frigo-vivant:v1';
@@ -20,6 +21,9 @@ const normalizeAppData = (parsed: Partial<AppData>): AppData => {
     mealSuggestions: parsed.mealSuggestions ?? [],
     mealPlan: parsed.mealPlan ?? [],
     consumptionHistory: parsed.consumptionHistory ?? [],
+    preferenceMemory: parsed.preferenceMemory ?? createDefaultPreferenceMemory(),
+    recipeBookSources: parsed.recipeBookSources ?? defaults.recipeBookSources,
+    bookRecipes: parsed.bookRecipes ?? defaults.bookRecipes,
     stores: Array.from(storesById.values()),
     storePriceRecords: parsed.storePriceRecords ?? [],
     updatedAt: parsed.updatedAt ?? defaults.updatedAt,

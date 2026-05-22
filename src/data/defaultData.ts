@@ -1,4 +1,5 @@
-import type { AppData, FoodItem, GroceryStore, ShoppingItem, StorageLocation, UserProfile } from '../types';
+import type { AppData, BookRecipe, FoodItem, GroceryStore, RecipeBookSource, ShoppingItem, StorageLocation, UserProfile } from '../types';
+import { createDefaultPreferenceMemory } from '../lib/behavior';
 
 const isoInDays = (days: number) => {
   const date = new Date();
@@ -346,6 +347,30 @@ const defaultShoppingItems = (): ShoppingItem[] => [
   },
 ];
 
+const defaultRecipeBookSources = (): RecipeBookSource[] => [
+  {
+    id: 'source-notebooklm-cuisine',
+    title: 'Bibliothèque recettes NotebookLM',
+    notebookLmUrl: 'https://notebooklm.google.com/',
+    notes: 'Colle ici le lien partagé de ton notebook cuisine quand il est prêt.',
+    enabled: true,
+    addedAt: nowIso(),
+  },
+];
+
+const defaultBookRecipes = (): BookRecipe[] => [
+  {
+    id: 'book-recipe-legumes-rotis',
+    sourceId: 'source-notebooklm-cuisine',
+    title: 'Légumes rôtis, œuf et sauce citronnée',
+    ingredients: ['légumes', 'œufs', 'citron', 'huile d’olive'],
+    tags: ['équilibré', 'anti-routine', 'végétal'],
+    prepTimeMinutes: 30,
+    notes: 'Exemple de recette de livre à remplacer par tes propres recettes.',
+    addedAt: nowIso(),
+  },
+];
+
 export const createDefaultData = (): AppData => ({
   profile: defaultProfile,
   foods: defaultFoods(),
@@ -354,6 +379,9 @@ export const createDefaultData = (): AppData => ({
   shoppingItems: defaultShoppingItems(),
   mealPlan: [],
   consumptionHistory: [],
+  preferenceMemory: createDefaultPreferenceMemory(),
+  recipeBookSources: defaultRecipeBookSources(),
+  bookRecipes: defaultBookRecipes(),
   stores: defaultStores,
   storePriceRecords: [],
   updatedAt: nowIso(),

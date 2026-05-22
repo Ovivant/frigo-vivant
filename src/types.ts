@@ -16,6 +16,7 @@ export type StorageIcon = 'fridge' | 'shelves' | 'jar' | 'snowflake' | 'box';
 export type InventorySort = 'intelligent' | 'date' | 'nom' | 'favoris' | 'ajout récent';
 export type ConsumptionAction = 'consommé' | 'jeté' | 'cuisiné';
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+export type MealFeedback = 'aimé' | 'bof' | 'pas aimé';
 
 export interface OpeningTimeRange {
   open: string;
@@ -119,6 +120,39 @@ export interface MealSuggestion {
   missingIngredients: string[];
   healthCue: HealthCue;
   reason: string;
+  inspiration?: string;
+  balanceCue?: string;
+  noveltyCue?: string;
+}
+
+export interface PreferenceMemory {
+  likedIngredients: Record<string, number>;
+  dislikedIngredients: Record<string, number>;
+  likedMealStyles: Record<string, number>;
+  dislikedMealStyles: Record<string, number>;
+  recentlyCookedTitles: string[];
+  lastFeedbackAt?: string;
+}
+
+export interface RecipeBookSource {
+  id: string;
+  title: string;
+  author?: string;
+  notebookLmUrl?: string;
+  notes: string;
+  enabled: boolean;
+  addedAt: string;
+}
+
+export interface BookRecipe {
+  id: string;
+  sourceId?: string;
+  title: string;
+  ingredients: string[];
+  tags: string[];
+  prepTimeMinutes?: number;
+  notes: string;
+  addedAt: string;
 }
 
 export interface ShoppingItem {
@@ -168,6 +202,9 @@ export interface AppData {
   shoppingItems: ShoppingItem[];
   mealPlan: MealPlanItem[];
   consumptionHistory: ConsumptionHistoryItem[];
+  preferenceMemory: PreferenceMemory;
+  recipeBookSources: RecipeBookSource[];
+  bookRecipes: BookRecipe[];
   stores: GroceryStore[];
   storePriceRecords: StorePriceRecord[];
   updatedAt: string;
