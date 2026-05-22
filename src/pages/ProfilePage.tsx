@@ -1,4 +1,4 @@
-import { Download, Upload } from 'lucide-react';
+import { Cloud, Download, RefreshCw, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { StorageLocationManager } from '../components/StorageLocationManager';
 import type { FoodOwner, StorageLocation, UserProfile } from '../types';
@@ -18,6 +18,8 @@ interface ProfilePageProps {
   onMoveLocation: (id: string, direction: 'up' | 'down') => void;
   onExport: () => void;
   onImport: (file: File) => Promise<void>;
+  remoteSyncStatus: string;
+  onSyncNow: () => Promise<void>;
 }
 
 export function ProfilePage({
@@ -29,9 +31,12 @@ export function ProfilePage({
   onMoveLocation,
   onExport,
   onImport,
+  remoteSyncStatus,
+  onSyncNow,
 }: ProfilePageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importMessage, setImportMessage] = useState('');
+  const [isSyncing, setIsSyncing] = useState(false);
 
   const update = <K extends keyof UserProfile>(key: K, value: UserProfile[K]) => onUpdateProfile({ ...profile, [key]: value });
 
@@ -159,6 +164,37 @@ export function ProfilePage({
         onToggleVisible={onToggleLocationVisible}
         onMove={onMoveLocation}
       />
+
+      <section className="app-panel space-y-3 p-4">
+        <div className="flex items-start gap-3">
+          <div className="grid h-10 w-10 place-items-center rounded-[8px] bg-leaf-100 text-leaf-700">
+            <Cloud aria-hidden className="h-5 w-5" />
+          </div>
+          <div>
+            <h3 className="text-lg font-black text-stone-950">Sauvegarde Supabase</h3>
+            <p className="mt-1 text-sm font-bold text-stone-700">{remoteSyncStatus}</p>
+            <p className="mt-1 text-sm leading-6 text-stone-600">
+              Les données restent locales en premier, puis sont copiées dans Supabase quand la connexion fonctionne.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="secondary-button w-full"
+          disabled={isSyncing}
+          onClick={async () => {
+            setIsSyncing(true);
+            try {
+              await onSyncNow();
+            } finally {
+              setIsSyncing(false);
+            }
+          }}
+        >
+          <RefreshCw aria-hidden className="h-5 w-5" />
+          {isSyncing ? 'Synchronisation...' : 'Synchroniser maintenant'}
+        </button>
+      </section>
 
       <section className="app-panel space-y-3 p-4">
         <h3 className="text-lg font-black text-stone-950">Export / import JSON</h3>
