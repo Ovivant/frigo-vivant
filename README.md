@@ -44,3 +44,20 @@ Les signatures de futures capacités sont regroupées dans `src/lib/futureCapabi
 - Suggestions économiques
 - Synchronisation iCloud
 - IA locale sur iPhone
+
+## Synchronisation Supabase
+
+La V1 garde `localStorage` comme source locale immédiate, puis synchronise le JSON complet vers Supabase quand la table distante est disponible.
+
+1. Ouvrir le SQL Editor Supabase.
+2. Exécuter `supabase-schema.sql`.
+3. Déployer l’app.
+
+Variables optionnelles Netlify :
+
+```bash
+VITE_SUPABASE_URL=https://pdpqrbrkxfmzeysjlpob.supabase.co
+VITE_SUPABASE_ANON_KEY=...
+```
+
+Table utilisée : `public.frigo_vivant_app_data`, ligne unique `goulven-local-v1`.

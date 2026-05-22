@@ -10,6 +10,7 @@ import { isoInDays } from './lib/date';
 import { newId } from './lib/format';
 import { generateMealSuggestions } from './lib/meals';
 import { exportAppData, loadAppData, parseImportedAppData, saveAppData } from './lib/storage';
+import { loadRemoteAppData, saveRemoteAppData } from './lib/supabaseSync';
 import { parseTicketText, type ParsedTicketItem } from './lib/ticketParser';
 import type {
   AppData,
@@ -53,10 +54,50 @@ const defaultExpirationDays = (category: FoodCategory) => {
 function App() {
   const [activeView, setActiveView] = useState<AppView>('home');
   const [data, setData] = useState<AppData>(() => loadAppData());
+  const [remoteSyncReady, setRemoteSyncReady] = useState(false);
+  const [remoteSyncStatus, setRemoteSyncStatus] = useState('Supabase : initialisation');
 
   useEffect(() => {
     saveAppData(data);
   }, [data]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    loadRemoteAppData()
+      .then((remoteData) => {
+        if (!remoteData || cancelled) return;
+        if (new Date(remoteData.updatedAt).getTime() > new Date(data.updatedAt).getTime()) {
+          setData(saveAppData(remoteData));
+          setRemoteSyncStatus('Supabase : données distantes chargées');
+        } else {
+          setRemoteSyncStatus('Supabase : prêt');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRemoteSyncStatus('Supabase : non connecté');
+      })
+      .finally(() => {
+        if (!cancelled) setRemoteSyncReady(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!remoteSyncReady) return undefined;
+
+    const timeout = window.setTimeout(() => {
+      setRemoteSyncStatus('Supabase : synchronisation...');
+      saveRemoteAppData(data)
+        .then((ok) => setRemoteSyncStatus(ok ? 'Supabase : sauvegardé' : 'Supabase : table ou règle à vérifier'))
+        .catch(() => setRemoteSyncStatus('Supabase : sauvegarde impossible'));
+    }, 700);
+
+    return () => window.clearTimeout(timeout);
+  }, [data, remoteSyncReady]);
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -481,6 +522,12 @@ function App() {
     setData(saveAppData(createDefaultData()));
   };
 
+  const syncNow = async () => {
+    setRemoteSyncStatus('Supabase : synchronisation...');
+    const ok = await saveRemoteAppData(saveAppData(data)).catch(() => false);
+    setRemoteSyncStatus(ok ? 'Supabase : sauvegardé' : 'Supabase : sauvegarde impossible');
+  };
+
   return (
     <Layout activeView={activeView} onChangeView={setActiveView} shoppingCount={shoppingCount}>
       {activeView === 'home' ? (
@@ -552,6 +599,8 @@ function App() {
             onMoveLocation={moveLocation}
             onExport={() => exportAppData(data)}
             onImport={importData}
+            remoteSyncStatus={remoteSyncStatus}
+            onSyncNow={syncNow}
           />
           <button type="button" className="secondary-button w-full" onClick={resetDemoData}>
             Réinitialiser les données d’exemple
