@@ -48,7 +48,7 @@ const parseItem = (raw: string): SarahItem | null => {
     const glued = text.match(/^(kg|g|l|cl|ml)\s+/i);
     if (glued && quantity !== null) { unit = glued[1].toLowerCase(); text = text.slice(glued[0].length).replace(/^(de\s+|d['’]\s*)/i, ''); }
   }
-  text = text.replace(/^(du|de la|de l['’]|des|de|d['’]|le|la|les|l['’])\s*/i, '').trim();
+  text = text.replace(/^(?:(?:du|de la|des|de|le|la|les)\s+|(?:de l|d|l)['’]\s*)/i, '').trim();
   if (!text || text.length > 60) return null;
   return { name: text, quantity, unit };
 };

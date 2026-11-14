@@ -46,7 +46,7 @@ test('la suggestion préfère ce qui est en stock et ce qui expire, jamais un de
   const [target] = upcomingSlots(profile, now, 1);
   const ranked = rankRecipesForSlot(target, { recipes: [curry, poulet, tarte], foods, profile, memory, now });
   assert.equal(ranked[0].title, 'Poulet au riz');
-  assert.match(ranked[0].reason, /poulet/);
+  assert.match(ranked[0].reason, /utiliser vite : poulet/);
   assert.ok(!ranked.some((pick) => pick.title === 'Tarte aux pommes'));
 });
 

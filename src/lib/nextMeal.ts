@@ -147,7 +147,7 @@ export const rankRecipesForSlot = (target: MealSlotTarget, context: RankContext)
         - (recent.has(normalizeIngredient(recipe.title)) ? 30 : 0)
         - (weekday && (recipe.prepTimeMinutes ?? 0) > 45 ? 6 : 0);
       const reason = info.usesExpiring.length
-        ? `Utilise ${info.usesExpiring.slice(0, 2).join(' et ').toLowerCase()} avant qu’il ne se perde.`
+        ? `À utiliser vite : ${info.usesExpiring.slice(0, 2).join(' et ').toLowerCase()}.`
         : info.total && !info.missing.length
           ? 'Tout est déjà dans ta cuisine.'
           : info.missing.length <= 2

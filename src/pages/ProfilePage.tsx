@@ -33,6 +33,7 @@ interface ProfilePageProps {
   onExportRecovery: () => void;
   authEmail?: string | null;
   onSignInGoogle: () => Promise<void>;
+  onSignInEmail: (email: string) => Promise<boolean>;
   onSignOut: () => Promise<void>;
   onConnectCalendar: () => Promise<void>;
   onSyncCalendar: () => Promise<void>;
@@ -60,6 +61,7 @@ export function ProfilePage({
   onExportRecovery,
   authEmail,
   onSignInGoogle,
+  onSignInEmail,
   onSignOut,
   onConnectCalendar,
   onSyncCalendar,
@@ -587,14 +589,21 @@ export function ProfilePage({
         <div className="flex items-start gap-3">
           <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[8px] bg-plum-100 text-plum-400"><LogIn aria-hidden className="h-5 w-5" /></div>
           <div>
-            <p className="text-sm font-bold text-plum-400">Compte Google</p>
-            <h3 className="text-lg font-black text-stone-950">Notebook et Agenda</h3>
-            <p className="mt-1 text-sm leading-6 text-stone-600">Une connexion Google sécurise la synchronisation Sarah. Gemini Notebook s’ouvre ensuite avec le compte Google actif.</p>
+            <p className="text-sm font-bold text-plum-400">Compte</p>
+            <h3 className="text-lg font-black text-stone-950">Synchro, IA et Agenda</h3>
+            <p className="mt-1 text-sm leading-6 text-stone-600">Connecte-toi pour retrouver tes données sur tous tes appareils et activer Sarah, la voix et le ticket par IA.</p>
           </div>
         </div>
-        {authEmail ? <p className="rounded-[8px] bg-leaf-50 px-3 py-2 text-sm font-semibold text-leaf-800">Connecté en tant que {authEmail}</p> : <p className="rounded-[8px] bg-oat-50 px-3 py-2 text-sm text-stone-700">Connecte Google pour retrouver tes données et autoriser l’Agenda.</p>}
+        {authEmail ? <p className="rounded-[8px] bg-leaf-50 px-3 py-2 text-sm font-semibold text-leaf-800">Connecté en tant que {authEmail}</p> : <p className="rounded-[8px] bg-oat-50 px-3 py-2 text-sm text-stone-700">Reçois un lien par e-mail (le plus simple) ou utilise Google.</p>}
         {!authEmail ? (
-          <button type="button" className="primary-button w-full" onClick={() => void onSignInGoogle()}><LogIn aria-hidden className="h-5 w-5" />Se connecter à Google</button>
+          <>
+            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const email = new FormData(event.currentTarget).get('email'); if (typeof email === 'string' && email.includes('@')) void onSignInEmail(email.trim()); }}>
+              <input className="field min-w-0 flex-1" name="email" type="email" autoComplete="email" inputMode="email" placeholder="ton@email.fr" aria-label="Adresse e-mail pour recevoir un lien de connexion" required />
+              <button type="submit" className="primary-button !px-4">Recevoir un lien</button>
+            </form>
+            <button type="button" className="secondary-button w-full" onClick={() => void onSignInGoogle()}><LogIn aria-hidden className="h-5 w-5" />Se connecter avec Google</button>
+            {/^(Lien|Connexion)/.test(remoteSyncStatus) ? <p role="status" className="text-sm font-semibold text-leaf-800">{remoteSyncStatus}</p> : null}
+          </>
         ) : null}
         <a className="secondary-button w-full" href="https://notebooklm.google.com/" target="_blank" rel="noreferrer"><BookOpen aria-hidden className="h-5 w-5" />Ouvrir Gemini Notebook<ExternalLink aria-hidden className="ml-auto h-4 w-4" /></a>
         {authEmail ? <>

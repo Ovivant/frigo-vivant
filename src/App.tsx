@@ -1,14 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Layout } from './components/Layout';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { CookingSession, type CookingConsumption } from './components/CookingSession';
-import { MonthPlanSheet } from './components/MonthPlanSheet';
 import { HomePage } from './pages/HomePage';
-import { InventoryPage } from './pages/InventoryPage';
-import { MealsPage } from './pages/MealsPage';
-import { RecipesPage } from './pages/RecipesPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { ShoppingPage } from './pages/ShoppingPage';
 import { createDefaultData } from './data/defaultData';
 import { updateMemoryFromMeal } from './lib/behavior';
 import { daysUntil, isoInDays } from './lib/date';
@@ -31,7 +25,7 @@ import { exportAppData, hasLocalAppData, latestRecoverySnapshot, loadAppData, pa
 import { loadRemoteAppData, saveRemoteAppData } from './lib/supabaseSync';
 import { decideSync, readSyncBaseline, writeSyncBaseline } from './lib/syncDecision';
 import { beginGoogleCalendarConnection, getGoogleCalendarAvailability, reconcileGoogleCalendar, syncGoogleCalendar } from './lib/googleCalendar';
-import { getCurrentSession, getSupabaseClient, isSupabaseConfigured, signInWithGoogle, signOut } from './lib/supabaseClient';
+import { getCurrentSession, getSupabaseClient, isSupabaseConfigured, signInWithEmailLink, signInWithGoogle, signOut } from './lib/supabaseClient';
 import { matchStoreFromText, parseTicketText, type ParsedTicketItem } from './lib/ticketParser';
 import type {
   AppData,
@@ -54,6 +48,14 @@ import type {
   UserProfile,
   Weekday,
 } from './types';
+
+// Les écrans secondaires sont chargés à la demande : l'accueil s'ouvre plus vite.
+const InventoryPage = lazy(() => import('./pages/InventoryPage').then((module) => ({ default: module.InventoryPage })));
+const MealsPage = lazy(() => import('./pages/MealsPage').then((module) => ({ default: module.MealsPage })));
+const RecipesPage = lazy(() => import('./pages/RecipesPage').then((module) => ({ default: module.RecipesPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })));
+const ShoppingPage = lazy(() => import('./pages/ShoppingPage').then((module) => ({ default: module.ShoppingPage })));
+const MonthPlanSheet = lazy(() => import('./components/MonthPlanSheet').then((module) => ({ default: module.MonthPlanSheet })));
 
 const unitFromCategory = (category: FoodCategory) => {
   if (category === 'Fruits & légumes') return 'pièce';
@@ -189,6 +191,20 @@ function App() {
       setCalendarSyncStatus(detail);
     }
     window.history.replaceState({}, '', window.location.pathname);
+  }, []);
+
+  // Précharge les écrans secondaires une fois l'accueil affiché, pour qu'ils
+  // soient en cache et disponibles hors ligne.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import('./pages/InventoryPage');
+      void import('./pages/MealsPage');
+      void import('./pages/RecipesPage');
+      void import('./pages/ShoppingPage');
+      void import('./pages/ProfilePage');
+      void import('./components/MonthPlanSheet');
+    }, 2500);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const shoppingCount = useMemo(() => data.shoppingItems.filter((item) => !item.purchased).length, [data.shoppingItems]);
@@ -1178,6 +1194,17 @@ function App() {
     }
   };
 
+  const connectWithEmail = async (email: string) => {
+    try {
+      await signInWithEmailLink(email);
+      setRemoteSyncStatus(`Lien de connexion envoyé à ${email}. Ouvre-le sur cet appareil.`);
+      return true;
+    } catch (error) {
+      setRemoteSyncStatus(error instanceof Error ? `Connexion : ${error.message}` : 'Connexion impossible.');
+      return false;
+    }
+  };
+
   const disconnectGoogle = async () => {
     try {
       await signOut();
@@ -1264,6 +1291,7 @@ function App() {
   return (
     <>
     <Layout activeView={activeView} onChangeView={changeView} shoppingCount={shoppingCount} onOpenProfile={() => changeView('profile')} expiringFood={expiringFood} progress={progress}>
+      <Suspense fallback={<p className="p-6 text-center text-sm text-stone-500">Chargement…</p>}>
       {activeView === 'home' ? (
         <HomePage
           profile={data.profile}
@@ -1392,6 +1420,7 @@ function App() {
             onExportRecovery={() => { const snapshot = latestRecoverySnapshot(); if (snapshot) exportAppData(snapshot); else setRemoteSyncStatus('Supabase : aucune copie de sécurité disponible sur cet appareil.'); }}
             authEmail={authEmail}
             onSignInGoogle={connectGoogle}
+            onSignInEmail={connectWithEmail}
             onSignOut={disconnectGoogle}
             onConnectCalendar={connectCalendar}
             onSyncCalendar={syncCalendar}
@@ -1415,8 +1444,9 @@ function App() {
           ) : null}
         </>
       ) : null}
+      </Suspense>
     </Layout>
-    {monthPlanDraft ? <MonthPlanSheet draft={monthPlanDraft} options={monthPlanOptions} onChange={setMonthPlanDraft} onClose={() => setMonthPlanDraft(null)} onConfirm={() => void publishMonthPlan()} isPublishing={isPublishingMonth} /> : null}
+    {monthPlanDraft ? <Suspense fallback={null}><MonthPlanSheet draft={monthPlanDraft} options={monthPlanOptions} onChange={setMonthPlanDraft} onClose={() => setMonthPlanDraft(null)} onConfirm={() => void publishMonthPlan()} isPublishing={isPublishingMonth} /></Suspense> : null}
 
     {pendingCookingSuggestion ? (
       <div className="fixed inset-0 z-[70] flex items-end bg-black/40 p-4 sm:items-center" onClick={() => setPendingCookingSuggestion(null)}>
