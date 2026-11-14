@@ -57,17 +57,25 @@ Modèle conseillé : `anthropic/claude-haiku-5.5`. Il lit les images et sait uti
 | `RECIPE_AI_PROVIDER` | `openrouter` |
 | `AI_ALLOWED_USER_ID` | ton identifiant Supabase (voir l'étape 5) |
 
-En option, pour une voix plus naturelle : `ELEVENLABS_API_KEY` (secret) et `ELEVENLABS_VOICE_ID`.
+**Recommandé pour l'iPhone** : `ELEVENLABS_API_KEY` (secret). Dans l'app installée sur l'écran d'accueil, le micro du navigateur se coupe souvent. L'app enregistre alors ta phrase et la fait transcrire par ElevenLabs, pour moins d'1 centime par phrase. Ajoute `ELEVENLABS_VOICE_ID` si tu veux aussi une voix plus naturelle pour Sarah. Clé à créer sur elevenlabs.io → Developers → API Keys, avec un plafond de crédits.
 
 **Ne crée jamais de variable `VITE_…` contenant une clé secrète.** Tout ce qui commence par `VITE_` est envoyé au téléphone de n'importe quel visiteur.
 
 ## Étape 5 — Ton identifiant (après la première connexion)
 
-1. Une fois la nouvelle version déployée, connecte-toi dans l'app.
+1. Une fois la nouvelle version déployée (étape 6), ouvre l'app → icône profil → **Compte** → « Recevoir un lien ». Ouvre ce lien sur le même appareil.
 2. Dans Supabase → **Authentication** → **Users**, copie l'**UID** de ta ligne. Ce n'est pas un secret : tu peux me le donner.
 3. Colle-le dans `AI_ALLOWED_USER_ID` sur Netlify, puis lance **Deploys → Trigger deploy**.
 
-## Étape 6 — Test sur ton iPhone
+## Étape 6 — Déployer la nouvelle version
+
+Le site est publié avec la commande Netlify, depuis ton Mac. Je peux le faire après ton feu vert, ou tu lances toi-même, depuis le dossier de travail :
+
+```bash
+npm run build && netlify deploy --prod --dir dist --functions netlify/functions --site <ID du site, visible dans Netlify → Site configuration>
+```
+
+## Étape 7 — Test sur ton iPhone
 
 Fais ces tests dans l'app installée sur l'écran d'accueil :
 

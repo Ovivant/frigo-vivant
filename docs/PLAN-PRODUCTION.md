@@ -73,7 +73,19 @@ Ce qui existe déjà et fonctionne :
 
 - Synchronisation par élément (aliment, repas, article), avec fusion, plutôt qu'un document unique. Fini les blocages de synchro.
 
-## 5. Critères de passage en production
+## 5. Avancement (14/11/2026)
+
+| Phase | État |
+|---|---|
+| 0 — Code versionné | ✅ commité sur la branche `claude/frigo-vivant-production-d6e95b` (pas encore poussé) |
+| 0 — Faille Supabase, clés Netlify | ⏳ à faire de ton côté : voir `docs/MISE-EN-ROUTE.md` |
+| 1 — Accueil « prochain repas », à préparer d'avance, courses utiles | ✅ (`src/lib/nextMeal.ts`, tests) |
+| 2 — Mode cuisine mains libres, écran allumé, minuteurs, « combien de… » | ✅ en code, ⏳ à tester sur iPhone |
+| 3 — Sarah agit (stock, courses, repas), avec ou sans IA, bouton Annuler | ✅ (`sarahActions.ts`, fonction `sarah-agent`) |
+| 4 — Écrans chargés à la demande, cache hors ligne | ✅ partiel : Supabase et React restent dans le fichier principal |
+| 5 — Synchro par élément | ⏳ non commencée |
+
+## 6. Critères de passage en production
 
 - [ ] P0 réglés : commit fait, faille fermée et vérifiée, IA répondant en ligne
 - [ ] Sur iPhone : ouvrir l'app → savoir quoi manger en moins de 5 secondes, sans clic
