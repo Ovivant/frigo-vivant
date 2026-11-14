@@ -1,4 +1,4 @@
-import type { FoodItem, HealthCue, UserProfile } from '../types';
+import type { FoodItem, HealthCue, ImportedRecipe, UserProfile } from '../types';
 import { getUrgencyLevel } from './date';
 
 const normalize = (value: string) =>
@@ -11,8 +11,38 @@ const normalize = (value: string) =>
 
 const includesTerm = (value: string, term: string) => normalize(value).includes(normalize(term));
 
+const dairyTerms = ['lait', 'laitages', 'creme', 'beurre', 'fromage', 'yaourt', 'lactoserum', 'mascarpone', 'ricotta', 'mozzarella', 'feta', 'halloumi', 'parmesan', 'emmental', 'gruyere', 'faisselle', 'comte', 'beaufort', 'roquefort'];
+const dietaryAliases: Record<string, string[]> = {
+  gluten: ['gluten', 'ble', 'epeautre', 'seigle', 'orge', 'avoine', 'pain', 'pates', 'farine', 'chapelure', 'semoule', 'brioche', 'pate feuilletee', 'pate brisee', 'pate sablee', 'pate a pizza', 'genoise', 'speculoos', 'langue de chat', 'lasagnes', 'cannellonis'],
+  lactose: ['lactose', ...dairyTerms],
+  lait: dairyTerms,
+  oeuf: ['oeuf', 'oeufs', 'mayonnaise'],
+  arachide: ['arachide', 'arachides', 'cacahuete', 'cacahuetes'],
+};
+const dietaryText = (value: string) => normalize(value).replace(/[^a-z0-9]+/g, ' ').trim();
+const matchesDiet = (name: string, restriction: string) => {
+  const key = dietaryText(restriction);
+  if (!key) return false;
+  const words = dietaryText(name);
+  const text = ['lactose', 'lait'].includes(key) ? words.replace(/\b(?:lait|creme|beurre|yaourt) (?:de |d )?(?:coco|soja|riz|amande|avoine|cacahuete)s?\b/g, '') : words;
+  return (dietaryAliases[key] ?? [key]).some((term) => {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^| )${escaped}s?(?: |$)`).test(text);
+  });
+};
 export const isBlockedFoodName = (name: string, profile: UserProfile) =>
-  profile.forbiddenFoods.some((food) => includesTerm(name, food));
+  profile.forbiddenFoods.some((food) => matchesDiet(name, food));
+
+export const recipeDiet = (recipe: ImportedRecipe, profile: UserProfile) => {
+  const text = [recipe.title, ...recipe.ingredients.map((item) => item.name), ...recipe.steps, recipe.notes ?? '', ...(recipe.dietaryHints ?? [])].join(' ');
+  return {
+    blocked: profile.forbiddenFoods.filter((item) => matchesDiet(text, item)),
+    warnings: profile.limitedFoods.filter((item) => matchesDiet(text, item)),
+  };
+};
+
+export const isRecipeReady = (recipe: ImportedRecipe, profile: UserProfile) =>
+  !recipe.extractionIncomplete && recipe.ingredients.length > 0 && recipe.steps.length > 0 && !recipeDiet(recipe, profile).blocked.length;
 
 export const foodHealthCue = (food: FoodItem, profile: UserProfile): HealthCue => {
   if (includesTerm(food.name, 'avoine')) return 'Non adapté : contient de l’avoine';
