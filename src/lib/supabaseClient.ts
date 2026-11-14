@@ -45,6 +45,17 @@ export const signInWithGoogle = async () => {
   if (error) throw error;
 };
 
+/** Connexion sans mot de passe : un lien est envoyé par e-mail. */
+export const signInWithEmailLink = async (email: string) => {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase n’est pas encore configuré pour ce déploiement.');
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}`, shouldCreateUser: true },
+  });
+  if (error) throw error;
+};
+
 export const signOut = async () => {
   const supabase = getSupabaseClient();
   if (!supabase) return;

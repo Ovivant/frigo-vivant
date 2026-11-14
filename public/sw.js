@@ -1,4 +1,4 @@
-const CACHE_NAME = 'frigo-vivant-v8';
+const CACHE_NAME = 'frigo-vivant-v9';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/app-icon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/meal-planning-hero.png'];
 
 self.addEventListener('install', (event) => {
@@ -40,8 +40,19 @@ const networkFirst = async (request) => {
   }
 };
 
+// Les fichiers de /assets/ portent un hash : une version en cache ne change jamais.
+const cacheFirst = async (request) => {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.ok) cache.put(request, response.clone());
+  return response;
+};
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-
-  event.respondWith(networkFirst(event.request));
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/.netlify/')) return;
+  event.respondWith(url.pathname.startsWith('/assets/') ? cacheFirst(event.request) : networkFirst(event.request));
 });

@@ -29,6 +29,8 @@ test('courses, consommation et « il n’y a plus »', () => {
   assert.deepEqual(parseSarahCommand('Ajoute du lait et des œufs aux courses', now), [{ type: 'add_shopping', items: [{ name: 'lait', quantity: null, unit: '' }, { name: 'œufs', quantity: null, unit: '' }] }]);
   assert.equal(parseSarahCommand('j’ai fini les yaourts', now)[0].type, 'consume_stock');
   assert.deepEqual(parseSarahCommand('il n’y a plus de beurre', now).map((action) => action.type), ['consume_stock', 'add_shopping']);
+  assert.equal(parseSarahCommand("il n'y a plus de lait", now)[0].items[0].name, 'lait', 'un nom qui commence par « la » reste entier');
+  assert.equal(parseSarahCommand('j’ai acheté de la laitue et l’ail', now)[0].items.map((item) => item.name).join(','), 'laitue,ail');
 });
 
 test('planifier et annuler un repas', () => {
