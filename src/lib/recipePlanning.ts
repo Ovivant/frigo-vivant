@@ -17,7 +17,7 @@ export interface RecipeIngredientNeed {
   recipeTitles: string[];
 }
 
-const normalize = (value: string) => value
+export const normalizeIngredient = (value: string) => value
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '')
   .toLowerCase()
@@ -28,15 +28,15 @@ const normalize = (value: string) => value
   .trim();
 
 const unitFamily = (unit: string) => {
-  const value = normalize(unit);
+  const value = normalizeIngredient(unit);
   if (['g', 'gramme', 'grammes', 'kg', 'kilogramme', 'kilogrammes'].includes(value)) return 'mass';
   if (['ml', 'millilitre', 'millilitres', 'cl', 'l', 'litre', 'litres'].includes(value)) return 'volume';
   return value || 'portion';
 };
 
 const convertTo = (quantity: number, fromUnit: string, toUnit: string) => {
-  const from = normalize(fromUnit);
-  const to = normalize(toUnit);
+  const from = normalizeIngredient(fromUnit);
+  const to = normalizeIngredient(toUnit);
   if (from === to) return quantity;
   const fromFamily = unitFamily(from);
   if (fromFamily !== unitFamily(to)) return null;
@@ -52,9 +52,9 @@ const convertTo = (quantity: number, fromUnit: string, toUnit: string) => {
   return null;
 };
 
-const compatibleFood = (ingredientName: string, foodName: string) => {
-  const ingredient = normalize(ingredientName);
-  const food = normalize(foodName);
+export const compatibleFood = (ingredientName: string, foodName: string) => {
+  const ingredient = normalizeIngredient(ingredientName);
+  const food = normalizeIngredient(foodName);
   if (!ingredient || !food) return false;
   if (ingredient === food || food.includes(ingredient) || ingredient.includes(food)) return true;
   const ingredientWords = ingredient.split(' ').filter((word) => word.length >= 4);
@@ -65,7 +65,7 @@ const compatibleFood = (ingredientName: string, foodName: string) => {
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
 export const inferRecipeCategory = (name: string): FoodCategory => {
-  const value = normalize(name);
+  const value = normalizeIngredient(name);
   if (/tofu|pois|lentille|haricot|oeuf|poulet|poisson|saumon/.test(value)) return 'Protéines';
   if (/riz|pate|quinoa|semoule|huile|farine|epice|graine|pain/.test(value)) return 'Épicerie sèche';
   if (/lait|fromage|yaourt|creme/.test(value)) return 'Frais';
@@ -88,7 +88,7 @@ export const calculatePlannedNeeds = (plan: MealPlanItem[], recipes: ImportedRec
     recipe.ingredients.forEach((ingredient) => {
       const unit = ingredient.unit || 'portion';
       const quantity = ingredient.quantity ? round(ingredient.quantity * factor) : 1;
-      const key = `${normalize(ingredient.name)}:${unitFamily(unit)}`;
+      const key = `${normalizeIngredient(ingredient.name)}:${unitFamily(unit)}`;
       const existing = grouped.get(key);
       if (existing) {
         existing.quantity = round(existing.quantity + quantity);
@@ -165,9 +165,9 @@ export const rebuildRecipeShopping = (shoppingItems: ShoppingItem[], plan: MealP
   });
   const recipeNeeds = calculatePlannedNeeds(compatiblePlan, recipes, foods).filter((need) => need.missingQuantity > 0 || need.availability === 'a-verifier');
   const retainedItems = shoppingItems.filter((item) => item.source !== 'recette' || item.purchased);
-  const retainedNames = new Set(retainedItems.map((item) => normalize(item.name)));
+  const retainedNames = new Set(retainedItems.map((item) => normalizeIngredient(item.name)));
   const nextRecipeItems = recipeNeeds
-    .filter((need) => !retainedNames.has(normalize(need.name)))
+    .filter((need) => !retainedNames.has(normalizeIngredient(need.name)))
     .map<ShoppingItem>((need) => ({
       id: newId('shop-recipe'),
       name: need.name,
