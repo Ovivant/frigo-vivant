@@ -11,17 +11,21 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+html {
+  min-height: 100%;
+  background: #fffaf0;
+}
+
 * {
   box-sizing: border-box;
 }
 
 body {
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
-  background:
-    radial-gradient(circle at top left, rgba(122, 168, 116, 0.16), transparent 30rem),
-    linear-gradient(180deg, #fffaf0 0%, #f6f1e5 100%);
+  overscroll-behavior-y: none;
+  background: #f6f1e5;
 }
 
 button,
@@ -31,8 +35,36 @@ textarea {
   font: inherit;
 }
 
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 button {
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+button:not(:disabled),
+summary {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #b37a5c;
+  outline-offset: 2px;
+}
+
+input[type='checkbox'] {
+  accent-color: #476f43;
 }
 
 @layer components {
@@ -41,7 +73,7 @@ button {
   }
 
   .field {
-    @apply min-h-12 w-full rounded-[8px] border border-leaf-100 bg-white px-3 text-base text-stone-800 outline-none transition focus:border-leaf-400 focus:ring-4 focus:ring-leaf-100;
+    @apply min-h-14 w-full rounded-[8px] border border-leaf-100 bg-white px-4 text-[16px] text-stone-800 outline-none transition focus:border-leaf-400 focus:ring-4 focus:ring-leaf-100;
   }
 
   .field-label {
@@ -49,7 +81,7 @@ button {
   }
 
   .chip {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] border border-leaf-100 bg-white px-3 text-sm font-semibold text-stone-700 transition;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[8px] border border-leaf-100 bg-white px-4 text-sm font-semibold text-stone-700 transition;
   }
 
   .chip-active {
@@ -57,14 +89,95 @@ button {
   }
 
   .primary-button {
-    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-[8px] bg-leaf-600 px-4 text-base font-bold text-white shadow-sm transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-14 items-center justify-center gap-2 rounded-[8px] bg-leaf-600 px-5 text-base font-bold text-white shadow-sm transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .secondary-button {
-    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-[8px] border border-leaf-200 bg-white px-4 text-base font-bold text-leaf-700 transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-14 items-center justify-center gap-2 rounded-[8px] border border-leaf-200 bg-white px-5 text-base font-bold text-leaf-700 transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .danger-button {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[8px] border border-red-200 bg-red-50 px-3 text-sm font-bold text-red-700 transition active:scale-[0.99];
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-[8px] border border-red-200 bg-red-50 px-4 text-sm font-bold text-red-700 transition active:scale-[0.99];
+  }
+
+  .icon-button {
+    @apply grid h-12 w-12 shrink-0 place-items-center rounded-[8px] border border-leaf-100 bg-white text-leaf-700 transition active:scale-[0.98];
+  }
+
+  .tap-card {
+    @apply min-h-16 rounded-[8px] border border-leaf-100 bg-white px-4 py-3 text-left transition active:scale-[0.99];
+  }
+
+  .basil-hero {
+    @apply relative rounded-[8px] bg-leaf-700 shadow-soft;
+    background-image: url('/meal-planning-hero.png');
+    background-blend-mode: multiply;
+    background-color: #365f3c;
+    background-position: center;
+    background-size: cover;
+  }
+
+  .garden-panel {
+    @apply rounded-[8px] border border-leaf-200 bg-[#f4f7ed] shadow-soft;
+  }
+}
+
+@keyframes slide-up {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-slide-up {
+  animation: slide-up 0.3s ease-out;
+}
+
+.bottom-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bottom-sheet {
+  width: 100%;
+  max-width: 32rem;
+  max-height: 92dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  background: white;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.12);
+  animation: slide-up 0.3s ease-out;
+}
+
+.bottom-sheet .sticky-actions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  border-top: 1px solid #e8e5d8;
+  padding: 1rem;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 10;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

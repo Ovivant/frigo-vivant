@@ -1,5 +1,5 @@
-const CACHE_NAME = 'frigo-vivant-v2';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/app-icon.svg'];
+const CACHE_NAME = 'frigo-vivant-v8';
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/app-icon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/meal-planning-hero.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
@@ -28,12 +28,15 @@ const networkFirst = async (request) => {
 
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    if (response.ok && new URL(request.url).origin === self.location.origin) {
       cache.put(request, response.clone());
     }
     return response;
   } catch {
-    return (await cache.match(request)) || cache.match('/index.html');
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    if (request.mode === 'navigate') return (await cache.match('/index.html')) || Response.error();
+    return Response.error();
   }
 };
 

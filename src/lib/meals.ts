@@ -14,6 +14,29 @@ const uniqueFoods = (foods: Array<FoodItem | undefined>) => {
   return Array.from(byId.values());
 };
 
+const listFoods = (foods: FoodItem[]) => {
+  const names = foods.map((food) => food.name.toLowerCase());
+  if (!names.length) return 'les ingrédients prévus';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} et ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} et ${names[names.length - 1]}`;
+};
+
+const buildCookingSteps = (foods: FoodItem[], type: MealSuggestion['type']) => {
+  const ingredients = listFoods(foods);
+  const finish = type === 'Repas anti-gaspi'
+    ? 'Mélange les restes avec délicatesse pour les réchauffer sans les dessécher.'
+    : 'Assemble les éléments en gardant une texture agréable.';
+
+  return [
+    `Prépare ${ingredients} et sors les assaisonnements que tu souhaites utiliser.`,
+    'Commence par les ingrédients qui demandent le plus de cuisson, à feu moyen.',
+    finish,
+    'Goûte, ajuste l’assaisonnement et ajoute une touche fraîche si tu en as envie.',
+    'Dresse et prends un instant pour valider les quantités réellement utilisées.',
+  ];
+};
+
 const buildSuggestion = (
   id: string,
   type: MealSuggestion['type'],
@@ -34,6 +57,7 @@ const buildSuggestion = (
   missingIngredients,
   healthCue: mealHealthCue(foods, missingIngredients, profile),
   reason,
+  steps: buildCookingSteps(foods, type),
   ...extra,
 });
 

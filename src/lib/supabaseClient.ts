@@ -1,0 +1,53 @@
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+
+let client: SupabaseClient | null | undefined;
+
+const config = () => ({
+  url: import.meta.env?.VITE_SUPABASE_URL?.trim(),
+  key: (import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env?.VITE_SUPABASE_ANON_KEY)?.trim(),
+});
+
+export const getSupabaseClient = () => {
+  if (client !== undefined) return client;
+  const { url, key } = config();
+  if (!url || !key) {
+    client = null;
+    return client;
+  }
+  client = createClient(url, key, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  });
+  return client;
+};
+
+export const isSupabaseConfigured = () => Boolean(getSupabaseClient());
+
+export const getCurrentSession = async (): Promise<Session | null> => {
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getSession();
+  return error ? null : data.session;
+};
+
+export const signInWithGoogle = async () => {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase n’est pas encore configuré pour ce déploiement.');
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: `${window.location.origin}${window.location.pathname}`,
+    },
+  });
+  if (error) throw error;
+};
+
+export const signOut = async () => {
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+};

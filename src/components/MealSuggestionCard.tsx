@@ -1,4 +1,4 @@
-import { HeartCrack, ListPlus, Soup } from 'lucide-react';
+import { ChefHat, HeartCrack, ListPlus } from 'lucide-react';
 import type { MealSuggestion } from '../types';
 import { StatusPill } from './StatusPill';
 
@@ -48,8 +48,8 @@ export function MealSuggestionCard({ suggestion, onCook, onAddMissing, onDislike
 
         <div className="grid gap-2">
           <button type="button" className="primary-button" onClick={() => onCook(suggestion)}>
-            <Soup aria-hidden className="h-5 w-5" />
-            Je cuisine ce repas
+            <ChefHat aria-hidden className="h-5 w-5" />
+            Cuisiner avec Sarah
           </button>
           <button type="button" className="secondary-button" onClick={() => onAddMissing(suggestion)} disabled={!suggestion.missingIngredients.length}>
             <ListPlus aria-hidden className="h-5 w-5" />

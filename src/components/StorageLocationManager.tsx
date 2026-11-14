@@ -1,15 +1,18 @@
-import { ArrowDown, ArrowUp, Eye, EyeOff, RotateCcw, Save } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, RotateCcw, Save } from 'lucide-react';
 import { useState } from 'react';
 import type { StorageLocation } from '../types';
 
 interface StorageLocationManagerProps {
   locations: StorageLocation[];
+  onAdd: (name: string) => void;
   onRename: (id: string, name: string) => void;
   onToggleVisible: (id: string, visible: boolean) => void;
   onMove: (id: string, direction: 'up' | 'down') => void;
 }
 
-export function StorageLocationManager({ locations, onRename, onToggleVisible, onMove }: StorageLocationManagerProps) {
+export function StorageLocationManager({ locations, onAdd, onRename, onToggleVisible, onMove }: StorageLocationManagerProps) {
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
   const [draftNames, setDraftNames] = useState<Record<string, string>>(() =>
     Object.fromEntries(locations.map((location) => [location.id, location.name])),
   );
@@ -17,10 +20,29 @@ export function StorageLocationManager({ locations, onRename, onToggleVisible, o
 
   return (
     <section className="app-panel space-y-3 p-4">
-      <div>
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-black text-stone-950">Espaces de stockage</h2>
+        <button type="button" className="secondary-button !min-h-10 !px-3" aria-label="Ajouter un espace de stockage" title="Ajouter un espace de stockage" aria-expanded={adding} onClick={() => setAdding((open) => !open)}><Plus className="h-5 w-5" /></button>
+      </div>
+
+      {adding ? (
+        <form className="flex flex-wrap gap-2" onSubmit={(event) => {
+          event.preventDefault();
+          const name = newName.trim();
+          if (!name) return;
+          onAdd(name);
+          setNewName('');
+          setAdding(false);
+        }}>
+          <label className="sr-only" htmlFor="new-storage-name">Nom du nouvel espace</label>
+          <input id="new-storage-name" className="field min-w-0 flex-1" placeholder="Nom du nouvel espace" value={newName} onChange={(event) => setNewName(event.target.value)} autoFocus required />
+          <button className="secondary-button" type="submit">Ajouter</button>
+          <button className="secondary-button" type="button" onClick={() => { setAdding(false); setNewName(''); }}>Annuler</button>
+        </form>
+      ) : null}
+      <div>
         <p className="mt-1 text-sm leading-6 text-stone-600">
-          Le congélateur peut être masqué et réactivé plus tard depuis le bouton + ou le profil.
+          Frigo, cellier, cave ou garde-manger peuvent être renommés, ordonnés ou masqués sans perdre leur contenu.
         </p>
       </div>
 
