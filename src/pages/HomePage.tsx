@@ -1,181 +1,225 @@
-import { ArrowRight, CalendarDays, ChefHat, ChevronDown, ChevronUp, MessageCircle, ShoppingBasket, Sparkles } from 'lucide-react';
-import { useState } from 'react';
-import { CulinaryMemory } from '../components/CulinaryMemory';
-import { GardenProgress } from '../components/GardenProgress';
-import { ProgressSummary } from '../components/ProgressSummary';
-import { SarahChatSheet } from '../components/SarahChatSheet';
-import type { ConsumptionHistoryItem, FoodItem, GardenActivity, ImportedRecipe, MealPlanItem, MealSuggestion, PreferenceMemory, ShoppingItem, UserProfile } from '../types';
-import type { AppProgress } from '../lib/progression';
+import { ArrowRight, CalendarCheck, CalendarDays, ChefHat, Clock3, MessageCircle, Mic, RefreshCw, ShoppingBasket, Snowflake, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { SarahChatSheet, type AppliedSarahActions } from '../components/SarahChatSheet';
+import type { FoodItem, ImportedRecipe, MealPlanItem, PreferenceMemory, ShoppingItem, StorageLocation, UserProfile } from '../types';
 import { daysUntil, getUrgencyLabel, sortByExpiration } from '../lib/date';
-import { formatMealWindow } from '../lib/mealRhythm';
-import type { SarahDraftItem, SarahDraftKind } from '../lib/sarahDraft';
+import { missingForPlanned, prepAheadTasks, rankRecipesForSlot, upcomingMeals, type MealPick } from '../lib/nextMeal';
+import { normalizeIngredient } from '../lib/recipePlanning';
+import type { SarahAction } from '../lib/sarahActions';
 
 interface HomePageProps {
   profile: UserProfile;
   foods: FoodItem[];
-  mealSuggestions: MealSuggestion[];
+  storageLocations: StorageLocation[];
   mealPlan: MealPlanItem[];
   recipes: ImportedRecipe[];
-  gardenActivities: GardenActivity[];
-  shoppingCount: number;
   shoppingItems: ShoppingItem[];
-  consumptionHistory: ConsumptionHistoryItem[];
-  progress: AppProgress;
   preferenceMemory: PreferenceMemory;
   onGoInventory: () => void;
   onGoMeals: () => void;
-  onGoRecipes: () => void;
   onGoShopping: () => void;
   onCreateMonthPlan: () => void;
-  onConfirmSarahDraft: (kind: SarahDraftKind, items: SarahDraftItem[]) => void;
+  onCook: (pick: MealPick) => void;
+  onPlanPicks: (picks: MealPick[]) => void;
+  onApplySarahActions: (actions: SarahAction[]) => AppliedSarahActions;
   onDraftSarahRecipe: (text: string) => void;
 }
 
-const mealLabel = (mealType: MealPlanItem['mealType']) => mealType === 'petit-déjeuner' ? 'Petit-déjeuner' : mealType[0].toUpperCase() + mealType.slice(1);
+const useNow = () => {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 5 * 60_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') setNow(new Date()); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, []);
+  return now;
+};
+
+function StockLine({ pick }: { pick: MealPick }) {
+  if (!pick.total) return null;
+  const complete = pick.inStock === pick.total;
+  return (
+    <p className={`mt-2 text-sm font-bold ${complete ? 'text-leaf-700' : 'text-stone-700'}`}>
+      {complete ? 'Tout est en stock' : `${pick.inStock}/${pick.total} ingrédients en stock · manque ${pick.missing.slice(0, 3).join(', ').toLowerCase()}${pick.missing.length > 3 ? '…' : ''}`}
+    </p>
+  );
+}
 
 export function HomePage({
   profile,
   foods,
-  mealSuggestions,
+  storageLocations,
   mealPlan,
   recipes,
-  gardenActivities,
-  shoppingCount,
   shoppingItems,
-  consumptionHistory,
-  progress,
   preferenceMemory,
   onGoInventory,
   onGoMeals,
-  onGoRecipes,
   onGoShopping,
   onCreateMonthPlan,
-  onConfirmSarahDraft,
+  onCook,
+  onPlanPicks,
+  onApplySarahActions,
   onDraftSarahRecipe,
 }: HomePageProps) {
-  const [welcomeCollapsed, setWelcomeCollapsed] = useState(false);
-  const [isSarahChatOpen, setIsSarahChatOpen] = useState(false);
-  const [showPlannedMeals, setShowPlannedMeals] = useState(false);
-  const priorityFoods = sortByExpiration(foods).slice(0, 3);
-  const urgentFoods = priorityFoods.filter((food) => daysUntil(food.expirationDate) <= 3);
-  const plannedMeals = mealPlan
-    .filter((item) => !item.cookedAt)
-    .sort((a, b) => (a.scheduledStart ?? `${a.plannedFor}T23:59:59`).localeCompare(b.scheduledStart ?? `${b.plannedFor}T23:59:59`));
-  const nextMeal = plannedMeals[0];
-  const nextAction = urgentFoods[0]
-    ? { eyebrow: 'À sauver en priorité', title: `Cuisine ${urgentFoods[0].name.toLowerCase()}`, detail: `${urgentFoods[0].quantity} ${urgentFoods[0].unit} · ${getUrgencyLabel(urgentFoods[0].expirationDate)}`, action: onGoMeals, label: 'Trouver une idée' }
-    : nextMeal
-      ? { eyebrow: mealLabel(nextMeal.mealType), title: nextMeal.title, detail: `${nextMeal.plannedFor} · ${formatMealWindow(profile, nextMeal.mealType)}`, action: onGoMeals, label: 'Voir le repas' }
-      : { eyebrow: 'Prochaine bonne idée', title: 'Composer le prochain repas', detail: `Sarah s’appuie sur ton stock et ton rythme ${formatMealWindow(profile, 'dîner')}.`, action: onGoMeals, label: 'Voir Sarah' };
-  const idea = mealSuggestions[0];
+  const now = useNow();
+  const [sarahMode, setSarahMode] = useState<'closed' | 'text' | 'voice'>('closed');
+  const [alternativeIndex, setAlternativeIndex] = useState(-1);
+
+  const meals = useMemo(
+    () => upcomingMeals({ recipes, foods, profile, memory: preferenceMemory, now, mealPlan }, 3),
+    [recipes, foods, profile, preferenceMemory, now, mealPlan],
+  );
+  const next = meals[0];
+  const alternatives = useMemo(() => {
+    if (!next) return [];
+    const exclude = new Set(meals.map((meal) => meal.recipe?.id).filter((id): id is string => Boolean(id)));
+    return rankRecipesForSlot(next.target, { recipes, foods, profile, memory: preferenceMemory, now, exclude }).slice(0, 12);
+  }, [next, meals, recipes, foods, profile, preferenceMemory, now]);
+  useEffect(() => setAlternativeIndex(-1), [next?.target.date, next?.target.slot, next?.planItem?.id]);
+
+  const shown: MealPick | undefined = alternativeIndex >= 0 && alternatives.length ? alternatives[alternativeIndex % alternatives.length] : next;
+  const following = meals.slice(1);
+  const plannedCount = meals.filter((meal) => meal.kind === 'planned').length;
+  const tasks = useMemo(() => prepAheadTasks(meals.filter((meal) => meal.kind === 'planned'), foods, storageLocations, now), [meals, foods, storageLocations, now]);
+  const missing = useMemo(() => missingForPlanned(meals, recipes, foods), [meals, recipes, foods]);
+  const onList = new Set(shoppingItems.filter((item) => !item.purchased).map((item) => normalizeIngredient(item.name)));
+  const missingNotListed = missing.filter((need) => !onList.has(normalizeIngredient(need.name)));
+  const priorityFoods = sortByExpiration(foods.filter((food) => food.quantity > 0)).filter((food) => daysUntil(food.expirationDate) <= 3).slice(0, 3);
+  const unplannedSuggestions = meals.filter((meal) => meal.kind === 'suggested' && meal.recipe);
+  const recipeTitles = useMemo(() => recipes.filter((recipe) => recipe.preparationAdapted || recipe.isFavorite || !recipe.id.startsWith('fv-')).map((recipe) => recipe.title), [recipes]);
+
+  if (!shown) return null;
+  const isAlternative = shown !== next;
 
   return (
     <>
-      <section className={`basil-hero overflow-hidden text-white ${welcomeCollapsed ? 'p-4' : 'p-5'}`}>
-        <div className="relative z-10">
-          <div className="flex items-start justify-between gap-3">
-            <p className="pt-1 text-sm font-bold text-leaf-100">Bonjour {profile.name}, je suis Sarah.</p>
-            <button type="button" className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-white/30 bg-black/15 text-white" onClick={() => setWelcomeCollapsed((value) => !value)} aria-expanded={!welcomeCollapsed} aria-label={welcomeCollapsed ? 'Développer le message de Sarah' : 'Réduire le message de Sarah'}>
-              {welcomeCollapsed ? <ChevronDown aria-hidden className="h-5 w-5" /> : <ChevronUp aria-hidden className="h-5 w-5" />}
+      <section className="app-panel overflow-hidden p-0">
+        {shown.recipe?.image ? <img className="h-36 w-full object-cover" src={shown.recipe.image} alt="" /> : null}
+        <div className="p-4">
+          <p className="text-sm font-black uppercase tracking-[0.08em] text-clay-500">
+            {shown.target.label}{shown.kind === 'planned' ? ' · prévu' : isAlternative ? ' · autre idée' : ''}
+          </p>
+          <h2 className="mt-1 text-2xl font-black leading-7 text-stone-950">{shown.title}</h2>
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-600">
+            {shown.prepTimeMinutes ? <span className="inline-flex items-center gap-1"><Clock3 aria-hidden className="h-4 w-4" />{shown.prepTimeMinutes} min</span> : null}
+            {shown.recipe?.steps.length ? <span>{shown.recipe.steps.length} étapes</span> : null}
+          </p>
+          <StockLine pick={shown} />
+          <p className="mt-1 text-sm leading-5 text-stone-600">{shown.reason}</p>
+          <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
+            <button type="button" className="primary-button" disabled={!shown.recipe} onClick={() => onCook(shown)}>
+              <ChefHat aria-hidden className="h-5 w-5" />Je cuisine
+            </button>
+            <button type="button" className="secondary-button" disabled={!alternatives.length} onClick={() => setAlternativeIndex((index) => index + 1)}>
+              <RefreshCw aria-hidden className="h-4 w-4" />Autre idée
             </button>
           </div>
-          {!welcomeCollapsed ? <>
-            <h2 className="mt-1 max-w-72 text-3xl font-black leading-tight">Un repas à la fois, sans se mettre la pression.</h2>
-            <p className="mt-3 max-w-80 text-sm font-semibold leading-6 text-white/90">Du local ou du bio quand cela te convient, du plaisir quand tu en as envie, et moins de bonnes choses oubliées.</p>
-            <button type="button" className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-[8px] border border-white/35 bg-white/15 px-4 text-sm font-bold text-white" onClick={() => setIsSarahChatOpen(true)}><MessageCircle aria-hidden className="h-4 w-4" />Discuter avec Sarah</button>
-          </> : null}
+          {shown.kind === 'suggested' && shown.recipe ? (
+            <button type="button" className="mt-2 w-full text-center text-sm font-bold text-leaf-700 underline-offset-2 hover:underline" onClick={() => { onPlanPicks([{ ...shown, target: next.target }]); setAlternativeIndex(-1); }}>
+              <CalendarCheck aria-hidden className="mr-1 inline h-4 w-4" />Garder pour {next.target.label.toLowerCase()}
+            </button>
+          ) : null}
         </div>
       </section>
+
+      <div className="app-panel flex min-h-14 items-center gap-3 p-3">
+        <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setSarahMode('voice')}>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-leaf-700 text-white"><Mic aria-hidden className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1">
+            <strong className="block text-stone-950">Parler à Sarah</strong>
+            <span className="block truncate text-sm text-stone-600">« J’ai acheté 2 poireaux », « prévois des pâtes demain midi »…</span>
+          </span>
+        </button>
+        <button type="button" className="icon-button !h-10 !w-10 shrink-0" onClick={() => setSarahMode('text')} aria-label="Écrire à Sarah"><MessageCircle aria-hidden className="h-5 w-5" /></button>
+      </div>
 
       <section className="app-panel p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-sm font-bold text-clay-500">{nextAction.eyebrow}</p>
-            <h2 className="mt-1 text-xl font-black leading-6 text-stone-950">{nextAction.title}</h2>
-            <p className="mt-2 text-sm leading-5 text-stone-600">{nextAction.detail}</p>
+            <h2 className="text-lg font-black text-stone-950">À préparer d’avance</h2>
+            <p className="mt-1 text-sm text-stone-600">{plannedCount ? `Pour tes ${plannedCount} prochain${plannedCount > 1 ? 's' : ''} repas prévu${plannedCount > 1 ? 's' : ''}.` : 'Prévois tes prochains repas et je te dirai quoi anticiper.'}</p>
           </div>
-          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[8px] bg-oat-100 text-clay-500"><ChefHat aria-hidden className="h-5 w-5" /></div>
+          <Snowflake aria-hidden className="h-5 w-5 shrink-0 text-leaf-700" />
         </div>
-        <button type="button" className="primary-button mt-4 w-full" onClick={nextAction.action}>
-          {nextAction.label}<ArrowRight aria-hidden className="h-5 w-5" />
-        </button>
-      </section>
-
-      <section className="app-panel p-4">
-        <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setShowPlannedMeals((value) => !value)} aria-expanded={showPlannedMeals}>
-          <span><strong className="block text-lg font-black text-stone-950">Mes repas prévus</strong><span className="text-sm text-stone-600">{plannedMeals.length} repas à retrouver</span></span>
-          {showPlannedMeals ? <ChevronUp className="h-5 w-5 shrink-0 text-leaf-700" /> : <ChevronDown className="h-5 w-5 shrink-0 text-leaf-700" />}
-        </button>
-        {showPlannedMeals ? <div className="mt-3 divide-y divide-leaf-100">
-          {plannedMeals.length ? plannedMeals.map((meal) => {
-            const recipe = recipes.find((item) => item.id === meal.recipeId);
-            const date = new Date(`${meal.plannedFor}T12:00:00`);
-            const dateLabel = Number.isNaN(date.getTime()) ? meal.plannedFor : date.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-            return <button type="button" key={meal.id} className="flex min-h-16 w-full items-center gap-3 py-2 text-left" onClick={onGoMeals}>
-              {recipe?.image ? <img className="h-12 w-12 shrink-0 rounded-[8px] object-cover" src={recipe.image} alt="" /> : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[8px] bg-leaf-50 text-leaf-700"><ChefHat aria-hidden className="h-5 w-5" /></span>}
-              <span className="min-w-0 flex-1"><strong className="block break-words text-sm text-stone-950">{meal.title}</strong><span className="text-xs text-stone-600">{dateLabel} · {mealLabel(meal.mealType)}</span></span><ArrowRight aria-hidden className="h-4 w-4 shrink-0 text-leaf-700" />
-            </button>;
-          }) : <p className="py-3 text-sm text-stone-600">Aucun repas prévu pour le moment.</p>}
-          <button type="button" className="secondary-button mt-3 w-full" onClick={onGoMeals}><CalendarDays aria-hidden className="h-4 w-4" /> Ouvrir le planning</button>
-        </div> : null}
-      </section>
-
-      <ProgressSummary progress={progress} />
-
-      <CulinaryMemory memory={preferenceMemory} compact />
-
-      <GardenProgress activities={gardenActivities} />
-
-      <section className="app-panel overflow-hidden p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-bold text-leaf-700">Rendez-vous du mois</p>
-            <h2 className="mt-1 text-xl font-black text-stone-950">Sarah prépare la suite.</h2>
-            <p className="mt-2 text-sm leading-6 text-stone-600">Recettes, stock, saison, lumière et temps de respiration sont réunis dans un brouillon ajustable.</p>
-          </div>
-          <button type="button" className="icon-button !h-10 !w-10 shrink-0" onClick={onGoMeals} aria-label="Ouvrir l’agenda des repas">
-            <CalendarDays aria-hidden className="h-5 w-5" />
+        {tasks.length ? (
+          <ul className="mt-3 space-y-2">
+            {tasks.map((task) => (
+              <li key={task.id} className="rounded-[8px] bg-leaf-50 p-3">
+                <span className="block text-xs font-black uppercase tracking-[0.06em] text-leaf-700">{task.when}</span>
+                <span className="mt-0.5 block text-sm leading-5 text-stone-800">{task.text}</span>
+              </li>
+            ))}
+          </ul>
+        ) : plannedCount ? <p className="mt-3 text-sm text-stone-600">Rien à anticiper : tout se prépare au moment du repas.</p> : null}
+        {unplannedSuggestions.length ? (
+          <button type="button" className="secondary-button mt-3 w-full" onClick={() => onPlanPicks(unplannedSuggestions)}>
+            <Sparkles aria-hidden className="h-4 w-4" />Prévoir {unplannedSuggestions.length === meals.length ? `les ${meals.length} prochains repas` : unplannedSuggestions.length === 1 ? unplannedSuggestions[0].target.label.toLowerCase() : `les ${unplannedSuggestions.length} repas suivants`}
           </button>
-        </div>
-        <button type="button" className="secondary-button mt-4 w-full" onClick={onCreateMonthPlan}>
-          <Sparkles aria-hidden className="h-5 w-5" /> Préparer le mois
-        </button>
-      </section>
-
-      <section className="app-panel p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-black text-stone-950">À utiliser bientôt</h2>
-            <p className="mt-1 text-sm text-stone-600">Les aliments proches de leur date restent visibles ici.</p>
+        ) : null}
+        {following.length ? (
+          <div className="mt-3 divide-y divide-leaf-100 border-t border-leaf-100">
+            {following.map((meal) => (
+              <button type="button" key={`${meal.target.date}-${meal.target.slot}`} className="flex min-h-12 w-full items-center gap-3 py-2 text-left" onClick={onGoMeals}>
+                <span className="w-24 shrink-0 text-xs font-black text-clay-500">{meal.target.label}</span>
+                <span className="min-w-0 flex-1 text-sm text-stone-900"><strong className="block truncate">{meal.title}</strong>{meal.kind === 'suggested' ? <span className="text-xs text-stone-500">suggestion</span> : null}</span>
+                <ArrowRight aria-hidden className="h-4 w-4 shrink-0 text-leaf-700" />
+              </button>
+            ))}
           </div>
-          <button type="button" className="icon-button !h-10 !w-10" onClick={onGoInventory} aria-label="Voir tout le stock"><ArrowRight aria-hidden className="h-5 w-5" /></button>
-        </div>
-        <div className="mt-3 space-y-2">
-          {priorityFoods.length ? priorityFoods.map((food) => (
-            <button key={food.id} type="button" className="tap-card flex w-full items-center justify-between gap-3" onClick={onGoInventory}>
-              <span className="min-w-0 text-left"><strong className="block truncate text-stone-900">{food.name}</strong><span className="text-sm text-stone-500">{food.quantity} {food.unit}</span></span>
-              <span className={`shrink-0 text-xs font-black ${daysUntil(food.expirationDate) <= 3 ? 'text-orange-700' : 'text-leaf-700'}`}>{getUrgencyLabel(food.expirationDate)}</span>
-            </button>
-          )) : <p className="text-sm leading-6 text-stone-600">Ajoute ce qu’il y a dans ta cuisine et Sarah fera émerger les priorités.</p>}
-        </div>
+        ) : null}
       </section>
 
-      <section className="grid grid-cols-2 gap-3">
-        <button type="button" className="app-panel min-h-28 p-4 text-left" onClick={onGoRecipes}>
-          <ChefHat aria-hidden className="h-5 w-5 text-leaf-700" />
-          <strong className="mt-3 block text-stone-950">Recettes réalistes</strong>
-          <span className="mt-1 block text-sm text-stone-600">Selon ton matériel.</span>
-        </button>
-        <button type="button" className="app-panel min-h-28 p-4 text-left" onClick={onGoShopping}>
-          <ShoppingBasket aria-hidden className="h-5 w-5 text-clay-500" />
-          <strong className="mt-3 block text-stone-950">Courses à prévoir</strong>
-          <span className="mt-1 block text-sm text-stone-600">{shoppingCount} article{shoppingCount > 1 ? 's' : ''} à cocher.</span>
-        </button>
-      </section>
+      {missing.length ? (
+        <section className="app-panel p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black text-stone-950">Courses utiles</h2>
+              <p className="mt-1 text-sm text-stone-600">Seulement ce qui manque pour les repas prévus.</p>
+            </div>
+            <ShoppingBasket aria-hidden className="h-5 w-5 shrink-0 text-clay-500" />
+          </div>
+          <p className="mt-3 text-sm leading-6 text-stone-800">{missing.map((need) => need.name).join(' · ')}</p>
+          <button type="button" className="secondary-button mt-3 w-full" onClick={onGoShopping}>
+            {missingNotListed.length ? `Ouvrir les courses (${missingNotListed.length} à ajouter)` : 'Tout est sur la liste de courses'}<ArrowRight aria-hidden className="h-4 w-4" />
+          </button>
+        </section>
+      ) : null}
 
-      {idea ? <button type="button" className="app-panel flex items-center gap-3 p-4 text-left" onClick={onGoMeals}><Sparkles aria-hidden className="h-5 w-5 shrink-0 text-clay-500" /><span><strong className="block text-stone-950">{idea.title}</strong><span className="mt-1 block text-sm text-stone-600">{idea.reason}</span></span></button> : null}
-      {consumptionHistory.length ? <p className="px-1 text-center text-xs font-semibold text-stone-500">Dernière action : {consumptionHistory[0].foodName} · {consumptionHistory[0].action}</p> : null}
-      {isSarahChatOpen ? <SarahChatSheet profile={profile} foods={foods} mealPlan={mealPlan} shoppingItems={shoppingItems} onConfirmDraft={onConfirmSarahDraft} onDraftRecipe={onDraftSarahRecipe} onClose={() => setIsSarahChatOpen(false)} onOpenMeals={() => { setIsSarahChatOpen(false); onGoMeals(); }} /> : null}
+      {priorityFoods.length ? (
+        <section className="app-panel p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-black text-stone-950">À utiliser vite</h2>
+            <button type="button" className="icon-button !h-10 !w-10" onClick={onGoInventory} aria-label="Voir tout le stock"><ArrowRight aria-hidden className="h-5 w-5" /></button>
+          </div>
+          <div className="mt-2 space-y-2">
+            {priorityFoods.map((food) => (
+              <button key={food.id} type="button" className="tap-card flex w-full items-center justify-between gap-3" onClick={onGoInventory}>
+                <span className="min-w-0 text-left"><strong className="block truncate text-stone-900">{food.name}</strong><span className="text-sm text-stone-500">{food.quantity} {food.unit}</span></span>
+                <span className="shrink-0 text-xs font-black text-orange-700">{getUrgencyLabel(food.expirationDate)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <button type="button" className="secondary-button" onClick={onCreateMonthPlan}><CalendarDays aria-hidden className="h-4 w-4" />Préparer le mois</button>
+
+      {sarahMode !== 'closed' ? (
+        <SarahChatSheet
+          profile={profile}
+          foods={foods}
+          mealPlan={mealPlan}
+          shoppingItems={shoppingItems}
+          recipeTitles={recipeTitles}
+          startWithVoice={sarahMode === 'voice'}
+          onApplyActions={onApplySarahActions}
+          onDraftRecipe={onDraftSarahRecipe}
+          onClose={() => setSarahMode('closed')}
+          onOpenMeals={() => { setSarahMode('closed'); onGoMeals(); }}
+        />
+      ) : null}
     </>
   );
 }

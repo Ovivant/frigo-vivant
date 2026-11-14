@@ -14,7 +14,9 @@ import { updateMemoryFromMeal } from './lib/behavior';
 import { daysUntil, isoInDays } from './lib/date';
 import { defaultExpirationDaysFor, inferFoodCategory } from './lib/foodExpiration';
 import { applyTicketMatches, type TicketMatches } from './lib/ticketMatching';
-import type { SarahDraftItem, SarahDraftKind } from './lib/sarahDraft';
+import { applySarahActions, type SarahAction, type SarahItem } from './lib/sarahActions';
+import type { MealPick } from './lib/nextMeal';
+import type { AppliedSarahActions } from './components/SarahChatSheet';
 import { newId } from './lib/format';
 import { mergeRecipeLibrary } from './lib/recipeLibrary';
 import { allRecipes, findRecipe } from './lib/recipeCatalog';
@@ -395,18 +397,31 @@ function App() {
     saveFood(createQuickFood(name));
   };
 
-  const confirmSarahDraft = (kind: SarahDraftKind, entries: SarahDraftItem[]) => {
-    const valid = entries.filter((entry) => entry.name.trim() && entry.unit.trim() && entry.quantity !== null && Number.isFinite(entry.quantity) && entry.quantity > 0);
-    if (valid.length !== entries.length || !valid.length) return;
-    if (kind === 'stock') {
-      const additions = valid.map((entry) => ({ ...createQuickFood(entry.name.trim()), quantity: entry.quantity!, unit: entry.unit.trim(), isOrganic: false, isLocal: false, notes: 'Dictée confirmée. Date et rangement estimés à vérifier.' }));
-      updateData((current) => {
-        const foods = [...additions, ...current.foods];
-        return { ...current, foods, shoppingItems: rebuildRecipeShopping(current.shoppingItems, current.mealPlan, current.importedRecipes, foods, current.profile) };
-      });
-    } else {
-      updateData((current) => ({ ...current, shoppingItems: [...current.shoppingItems, ...valid.map((entry) => ({ id: newId('shop'), name: entry.name.trim(), category: inferFoodCategory(entry.name), quantity: entry.quantity!, unit: entry.unit.trim(), priority: 'douce' as const, suggestedStore: current.profile.favoriteStores[0] ?? '', organicRecommended: false, reason: 'Dictée confirmée.', purchased: false, createdAt: new Date().toISOString() }))] }));
-    }
+  const foodFromSarah = (item: SarahItem): FoodItem => {
+    const food = createQuickFood(item.name);
+    return {
+      ...food,
+      quantity: item.quantity ?? food.quantity,
+      unit: item.unit || (item.quantity ? 'pièce' : food.unit),
+      notes: 'Ajouté avec Sarah. Date et rangement estimés.',
+    };
+  };
+
+  /** Applique ce que Sarah a compris, et renvoie de quoi l'annuler d'un geste. */
+  const applySarah = (actions: SarahAction[]): AppliedSarahActions => {
+    const before = dataRef.current;
+    const result = applySarahActions(before, actions, { recipes: recipeLibrary, makeFood: foodFromSarah });
+    updateData(() => result.data);
+    return {
+      summary: result.summary,
+      undo: () => updateData((current) => ({
+        ...current,
+        foods: before.foods,
+        shoppingItems: before.shoppingItems,
+        mealPlan: before.mealPlan,
+        consumptionHistory: before.consumptionHistory,
+      })),
+    };
   };
 
   const addFoodsFromManualScan = (rawText: string) => {
@@ -665,11 +680,7 @@ function App() {
   const openCookingSession = (suggestion: MealSuggestion) => {
     const recipe = findRecipe(data.importedRecipes, suggestion.recipeId);
     if ((recipe && !isRecipeReady(recipe, data.profile)) || isBlockedFoodName([...suggestion.foodsUsed, ...suggestion.missingIngredients].join(' '), data.profile)) return;
-    if (data.profile.microphoneScopeConfigured) {
-      setCookingSuggestion(suggestion);
-      return;
-    }
-    setPendingCookingSuggestion(suggestion);
+    setCookingSuggestion(suggestion);
   };
 
   const completeCookingSession = (suggestion: MealSuggestion, consumptions: CookingConsumption[]) => {
@@ -715,6 +726,7 @@ function App() {
               plannedFor: happenedAt.slice(0, 10),
               foodItemIds: consumedFoodIds,
               notes: suggestion.reason,
+              recipeId: suggestion.recipeId,
               source: 'suggestion' as const,
               cookedAt: happenedAt,
             },
@@ -742,7 +754,7 @@ function App() {
       return next;
     });
     setCookingSuggestion(null);
-    setActiveView('meals');
+    setActiveView('home');
   };
 
   const dislikeMeal = (suggestionId: string) => {
@@ -875,6 +887,27 @@ function App() {
         mealPlan,
         shoppingItems: rebuildRecipeShopping(current.shoppingItems, mealPlan, current.importedRecipes, current.foods, current.profile),
       };
+    });
+  };
+
+  const cookPick = (pick: MealPick) => {
+    if (pick.planItem) { cookPlannedRecipe(pick.planItem); return; }
+    if (!pick.recipe) return;
+    const preview: MealPlanItem = { id: 'now', mealType: pick.target.slot, title: pick.recipe.title, plannedFor: pick.target.date, foodItemIds: [], notes: '', recipeId: pick.recipe.id, servings: pick.recipe.baseServings, source: 'recette' };
+    openCookingSession({ ...recipeSuggestionFromPlan(preview, pick.recipe, data.foods), id: `recipe-now-${pick.recipe.id}`, planItemId: undefined, reason: pick.reason });
+  };
+
+  const planPicks = (picks: MealPick[]) => {
+    updateData((current) => {
+      const added = picks
+        .filter((pick) => pick.recipe && isRecipeReady(pick.recipe, current.profile))
+        .map((pick) => schedulePlanItem({
+          id: newId('meal'), mealType: pick.target.slot, title: pick.recipe!.title, plannedFor: pick.target.date, foodItemIds: [],
+          notes: 'Prévu depuis l’accueil.', recipeId: pick.recipe!.id, servings: pick.recipe!.baseServings, source: 'recette',
+        }, current.profile));
+      const taken = new Set(added.map((item) => `${item.plannedFor}:${item.mealType}`));
+      const mealPlan = [...added, ...current.mealPlan.filter((item) => item.cookedAt || !taken.has(`${item.plannedFor}:${item.mealType}`))];
+      return { ...current, mealPlan, shoppingItems: rebuildRecipeShopping(current.shoppingItems, mealPlan, current.importedRecipes, current.foods, current.profile) };
     });
   };
 
@@ -1235,21 +1268,18 @@ function App() {
         <HomePage
           profile={data.profile}
           foods={data.foods}
-          mealSuggestions={data.mealSuggestions}
+          storageLocations={data.storageLocations}
           mealPlan={data.mealPlan}
           recipes={recipeLibrary}
-          gardenActivities={data.gardenActivities}
-          shoppingCount={shoppingCount}
           shoppingItems={data.shoppingItems}
-          consumptionHistory={data.consumptionHistory}
-          progress={progress}
           preferenceMemory={data.preferenceMemory}
           onGoInventory={() => changeView('inventory')}
           onGoMeals={() => changeView('meals')}
-          onGoRecipes={() => changeView('recipes')}
           onGoShopping={() => changeView('shopping')}
           onCreateMonthPlan={createMonthPlan}
-          onConfirmSarahDraft={confirmSarahDraft}
+          onCook={cookPick}
+          onPlanPicks={planPicks}
+          onApplySarahActions={applySarah}
           onDraftSarahRecipe={(text) => { setSarahRecipeDraft(text); changeView('recipes'); }}
         />
       ) : null}
@@ -1426,6 +1456,8 @@ function App() {
     {cookingSuggestion ? (
       <CookingSession
         suggestion={cookingSuggestion}
+        recipe={findRecipe(data.importedRecipes, cookingSuggestion.recipeId)}
+        servings={data.mealPlan.find((item) => item.id === cookingSuggestion.planItemId)?.servings}
         foods={data.foods}
         voice={data.profile.basilVoice}
         onClose={() => setCookingSuggestion(null)}

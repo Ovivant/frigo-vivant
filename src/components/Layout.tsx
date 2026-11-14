@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Clock3, Leaf, Sparkles, UserRound, X } from 'lucide-react';
+import { Clock3, Leaf, UserRound, X } from 'lucide-react';
 import { BottomNav } from './BottomNav';
 import type { AppView, FoodItem } from '../types';
 import type { AppProgress } from '../lib/progression';
@@ -24,7 +24,7 @@ const viewTitles: Record<AppView, string> = {
   profile: 'Profil',
 };
 
-export function Layout({ activeView, onChangeView, shoppingCount, onOpenProfile, expiringFood, progress, children }: LayoutProps) {
+export function Layout({ activeView, onChangeView, shoppingCount, onOpenProfile, expiringFood, children }: LayoutProps) {
   const [expiryHiddenForSession, setExpiryHiddenForSession] = useState(() => typeof window !== 'undefined' && window.sessionStorage.getItem('basil:hide-expiry-banner') === '1');
   const expiryDays = expiringFood ? daysUntil(expiringFood.expirationDate) : null;
   return (
@@ -41,7 +41,6 @@ export function Layout({ activeView, onChangeView, shoppingCount, onOpenProfile,
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex min-h-9 items-center gap-1 rounded-[8px] bg-leaf-100 px-2 text-xs font-black text-leaf-800"><Sparkles aria-hidden className="h-3.5 w-3.5" />Niv. {progress.level} · {progress.xp} XP</span>
             <button type="button" className="icon-button !h-10 !w-10" onClick={onOpenProfile} aria-label="Ouvrir le profil">
               <UserRound aria-hidden className="h-5 w-5" />
             </button>
