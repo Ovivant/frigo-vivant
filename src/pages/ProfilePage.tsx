@@ -6,6 +6,10 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { getElevenLabsVoiceStatus, getFrenchVoices, speakBasil, stopSpeaking } from '../lib/voice';
 import type { BasilVoicePreferences, DefaultExpirationDays, FoodOwner, GroceryStore, KitchenEquipment, MealWindow, StorageIcon, StorageLocation, UserProfile } from '../types';
 
+// Le bouton Google n'apparaît que si le fournisseur est activé dans Supabase
+// (variable VITE_SUPABASE_GOOGLE_ENABLED=1 sur Netlify).
+const googleEnabled = (import.meta.env?.VITE_SUPABASE_GOOGLE_ENABLED ?? '').trim() === '1';
+
 const splitList = (value: string) =>
   value
     .split(',')
@@ -598,7 +602,7 @@ export function ProfilePage({
             <p className="mt-1 text-sm leading-6 text-stone-600">Connecte-toi pour retrouver tes données sur tous tes appareils et activer Sarah, la voix et le ticket par IA.</p>
           </div>
         </div>
-        {authEmail ? <p className="rounded-[8px] bg-leaf-50 px-3 py-2 text-sm font-semibold text-leaf-800">Connecté en tant que {authEmail}</p> : <p className="rounded-[8px] bg-oat-50 px-3 py-2 text-sm text-stone-700">Reçois un lien par e-mail (le plus simple) ou utilise Google.</p>}
+        {authEmail ? <p className="rounded-[8px] bg-leaf-50 px-3 py-2 text-sm font-semibold text-leaf-800">Connecté en tant que {authEmail}</p> : <p className="rounded-[8px] bg-oat-50 px-3 py-2 text-sm text-stone-700">Connecte-toi avec ton e-mail et ton mot de passe. Si tu n’as pas encore de mot de passe, reçois un lien une première fois : l’envoi d’e-mails est encore limité.</p>}
         {!authEmail ? (
           <>
             <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); const email = data.get('email'); const password = data.get('password'); if (typeof email === 'string' && email.includes('@') && typeof password === 'string' && password) void onSignInPassword(email.trim(), password); }}>
@@ -613,7 +617,7 @@ export function ProfilePage({
                 <button type="submit" className="secondary-button !px-4">Recevoir un lien</button>
               </form>
             </details>
-            <button type="button" className="secondary-button w-full" onClick={() => void onSignInGoogle()}><LogIn aria-hidden className="h-5 w-5" />Se connecter avec Google</button>
+            {googleEnabled ? <button type="button" className="secondary-button w-full" onClick={() => void onSignInGoogle()}><LogIn aria-hidden className="h-5 w-5" />Se connecter avec Google</button> : null}
             {/^(Lien|Connexion)/.test(remoteSyncStatus) ? <p role="status" className="text-sm font-semibold text-leaf-800">{remoteSyncStatus}</p> : null}
           </>
         ) : null}
