@@ -1,9 +1,10 @@
 import { Camera, CheckCircle2, ClipboardCopy, ExternalLink, FileText, Loader2, Plus, RefreshCcw, Share2, ShoppingBag, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FoodCategory, FoodItem, GroceryStore, OpeningTimeRange, PurchaseHistoryEntry, ShoppingItem, StorageLocation, StorePriceRecord, UserProfile, Weekday } from '../types';
-import { formatCurrency, formatDecimal, newId } from '../lib/format';
+import { formatCurrency, formatDecimal, newId, parseFrenchDecimal } from '../lib/format';
 import { isoInDays } from '../lib/date';
 import { EmptyState } from '../components/EmptyState';
+import { ShoppingRun } from '../components/ShoppingRun';
 import { Toast } from '../components/Toast';
 import { getNextOpening, isFrenchPublicHoliday, isStoreOpen, weekdayLabels } from '../lib/stores';
 import { parseInvoiceText, readInvoiceFile, verifyInvoiceItemsOnline } from '../lib/invoiceImport';
@@ -83,8 +84,17 @@ interface ShoppingPageProps {
   onUpdateStoreHours: (storeId: string, day: Weekday, ranges: OpeningTimeRange[]) => void;
   onImportTicketItems: (items: ParsedTicketItem[], matches?: TicketMatches, fingerprint?: string) => void;
   onUpdateShoppingItemStore: (itemId: string, storeName: string) => void;
+  onUpdateShoppingItem: (itemId: string, patch: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'unit' | 'category'>>) => void;
+  onRemoveShoppingItem: (itemId: string) => void;
   purchaseHistory: PurchaseHistoryEntry[];
   onReusePurchaseList: (entry: PurchaseHistoryEntry) => void;
+}
+
+interface ItemDraft {
+  name: string;
+  quantity: string;
+  unit: string;
+  category: FoodCategory;
 }
 
 export function ShoppingPage({
@@ -100,10 +110,15 @@ export function ShoppingPage({
   onUpdateStoreHours,
   onImportTicketItems,
   onUpdateShoppingItemStore,
+  onUpdateShoppingItem,
+  onRemoveShoppingItem,
   purchaseHistory,
   onReusePurchaseList,
 }: ShoppingPageProps) {
   const [name, setName] = useState('');
+  const [listMode, setListMode] = useState<'detail' | 'course'>('detail');
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<ItemDraft | null>(null);
   const [category, setCategory] = useState<FoodCategory>('Fruits & légumes');
   const [copied, setCopied] = useState(false);
   const [ticketText, setTicketText] = useState('');
@@ -354,6 +369,44 @@ export function ShoppingPage({
   const ticketFreshCount = ticketItems.filter((item) => ['Fruits & légumes', 'Frais', 'Protéines'].includes(item.category)).length;
   const ticketLimitedCount = ticketItems.filter((item) => item.hasGluten).length;
   const ticketTotal = ticketItems.reduce((total, item) => total + (item.purchasePrice ?? 0), 0);
+
+  const setPurchasedMany = (ids: string[], purchased: boolean) => {
+    ids.forEach((id) => {
+      const item = items.find((entry) => entry.id === id);
+      if (item && item.purchased !== purchased) onTogglePurchased(id);
+    });
+  };
+
+  const startEditing = (item: ShoppingItem) => {
+    setEditingItemId(item.id);
+    setDraft({ name: item.name, quantity: String(item.quantity), unit: item.unit, category: item.category });
+  };
+
+  const stopEditing = () => {
+    setEditingItemId(null);
+    setDraft(null);
+  };
+
+  const saveEditing = (item: ShoppingItem) => {
+    if (!draft) return;
+    const trimmedName = draft.name.trim();
+    if (!trimmedName) return;
+    const quantity = parseFrenchDecimal(draft.quantity);
+    onUpdateShoppingItem(item.id, {
+      name: trimmedName,
+      quantity: quantity && quantity > 0 ? quantity : item.quantity,
+      unit: draft.unit.trim(),
+      category: draft.category,
+    });
+    stopEditing();
+    setToast('Article modifié');
+  };
+
+  const removeItem = (item: ShoppingItem) => {
+    onRemoveShoppingItem(item.id);
+    stopEditing();
+    setToast('Article retiré des courses');
+  };
 
   const openAppOrWebsite = (store: GroceryStore) => {
     const destination = store.appUrl || store.website;
@@ -741,6 +794,17 @@ export function ShoppingPage({
       </section>
 
       {items.length ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className={`chip justify-center ${listMode === 'detail' ? 'chip-active' : ''}`} onClick={() => setListMode('detail')} aria-pressed={listMode === 'detail'}>Liste détaillée</button>
+          <button type="button" className={`chip justify-center ${listMode === 'course' ? 'chip-active' : ''}`} onClick={() => setListMode('course')} aria-pressed={listMode === 'course'}>Mode course</button>
+        </div>
+      ) : null}
+
+      {items.length && listMode === 'course' ? (
+        <ShoppingRun items={items} categories={categories} onSetPurchased={setPurchasedMany} />
+      ) : null}
+
+      {items.length && listMode === 'detail' ? (
         categories.map((group) => {
           const groupItems = items.filter((item) => item.category === group).sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
           if (!groupItems.length) return null;
@@ -835,6 +899,35 @@ export function ShoppingPage({
                         {item.price ? (
                           <p className="mt-1 text-sm font-semibold text-stone-700">{formatCurrency(item.price)}</p>
                         ) : null}
+
+                        {editingItemId === item.id && draft ? (
+                          <form
+                            className="mt-3 grid gap-2 rounded-[8px] border border-leaf-100 bg-white p-3"
+                            onSubmit={(event) => { event.preventDefault(); saveEditing(item); }}
+                          >
+                            <input className="field" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} aria-label="Nom de l'article" required />
+                            <div className="grid grid-cols-[1fr_1fr] gap-2">
+                              <input className="field" inputMode="decimal" value={draft.quantity} onChange={(event) => setDraft({ ...draft, quantity: event.target.value })} aria-label="Quantité" />
+                              <input className="field" value={draft.unit} onChange={(event) => setDraft({ ...draft, unit: event.target.value })} aria-label="Unité" placeholder="g, pièce…" />
+                            </div>
+                            <select className="field" value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as FoodCategory })} aria-label="Rayon">
+                              {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                            </select>
+                            <div className="grid grid-cols-3 gap-2">
+                              <button type="submit" className="primary-button !px-2 !text-sm">Enregistrer</button>
+                              <button type="button" className="secondary-button !px-2 !text-sm" onClick={stopEditing}>Annuler</button>
+                              <button type="button" className="secondary-button !px-2 !text-sm !text-clay-500" onClick={() => removeItem(item)}>Supprimer</button>
+                            </div>
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            className="mt-2 text-sm font-semibold text-stone-500 underline decoration-dotted underline-offset-2"
+                            onClick={() => startEditing(item)}
+                          >
+                            Modifier
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -843,9 +936,10 @@ export function ShoppingPage({
             </section>
           );
         })
-      ) : (
+      ) : null}
+      {!items.length ? (
         <EmptyState title="Liste vide">Ajoute les ingrédients manquants depuis une suggestion de repas ou saisis un article.</EmptyState>
-      )}
+      ) : null}
 
       <p className="px-1 text-center text-sm text-stone-500">
         {uncheckedCount} article{uncheckedCount > 1 ? 's' : ''} restant{uncheckedCount > 1 ? 's' : ''}.

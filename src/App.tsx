@@ -568,6 +568,23 @@ function App() {
     }));
   };
 
+  // Un article issu d'une recette devient manuel une fois modifié : sinon la prochaine reconstruction de la liste écraserait la modification.
+  const updateShoppingItem = (itemId: string, patch: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'unit' | 'category'>>) => {
+    updateData((current) => ({
+      ...current,
+      shoppingItems: current.shoppingItems.map((item) =>
+        item.id === itemId ? { ...item, ...patch, source: item.source === 'recette' ? 'manuel' : item.source } : item,
+      ),
+    }));
+  };
+
+  const removeShoppingItem = (itemId: string) => {
+    updateData((current) => ({
+      ...current,
+      shoppingItems: current.shoppingItems.filter((item) => item.id !== itemId),
+    }));
+  };
+
   const freezeFood = (foodId: string) => {
     updateData((current) => {
       const freezer = current.storageLocations.find((location) => location.id === 'congelateur') ?? current.storageLocations.find((location) => /cong/i.test(location.name));
@@ -1416,6 +1433,8 @@ function App() {
           onUpdateStoreHours={updateStoreHours}
           onImportTicketItems={importTicketItems}
           onUpdateShoppingItemStore={updateShoppingItemStore}
+          onUpdateShoppingItem={updateShoppingItem}
+          onRemoveShoppingItem={removeShoppingItem}
           purchaseHistory={data.purchaseHistory ?? []}
           onReusePurchaseList={reusePurchaseList}
         />

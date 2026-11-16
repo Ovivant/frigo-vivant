@@ -17,7 +17,7 @@ interface BottomNavProps {
 
 export function BottomNav({ activeView, onChange, shoppingCount }: BottomNavProps) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-leaf-100 bg-oat-50/95 px-2 pb-[calc(env(safe-area-inset-bottom)+0.45rem)] pt-2 backdrop-blur">
+    <nav className="sticky bottom-0 z-40 mt-auto border-t border-leaf-100 bg-oat-50/95 px-2 pb-[calc(env(safe-area-inset-bottom)+0.45rem)] pt-2 backdrop-blur">
       <div className="mx-auto grid max-w-md grid-cols-5 gap-0.5">
         {navItems.map(({ id, label, Icon }) => {
           const active = activeView === id;
