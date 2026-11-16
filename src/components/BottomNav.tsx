@@ -1,8 +1,9 @@
-import { BookOpen, Home, PackageSearch, ShoppingBasket } from 'lucide-react';
+import { BookOpen, CalendarDays, Home, PackageSearch, ShoppingBasket } from 'lucide-react';
 import type { AppView } from '../types';
 
 const navItems: Array<{ id: AppView; label: string; Icon: typeof Home }> = [
   { id: 'home', label: 'Sarah', Icon: Home },
+  { id: 'meals', label: 'Agenda', Icon: CalendarDays },
   { id: 'recipes', label: 'Recettes', Icon: BookOpen },
   { id: 'shopping', label: 'Courses', Icon: ShoppingBasket },
   { id: 'inventory', label: 'Stock', Icon: PackageSearch },
@@ -17,7 +18,7 @@ interface BottomNavProps {
 export function BottomNav({ activeView, onChange, shoppingCount }: BottomNavProps) {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-leaf-100 bg-oat-50/95 px-2 pb-[calc(env(safe-area-inset-bottom)+0.45rem)] pt-2 backdrop-blur">
-      <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
+      <div className="mx-auto grid max-w-md grid-cols-5 gap-0.5">
         {navItems.map(({ id, label, Icon }) => {
           const active = activeView === id;
           return (

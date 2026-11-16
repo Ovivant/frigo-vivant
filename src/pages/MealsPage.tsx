@@ -184,10 +184,12 @@ export function MealsPage({
         </button>
       </section>
 
+      <GoogleAgenda connected={calendarConnected} onConnect={onConnectCalendar} />
+
       <section className="space-y-3">
         <div className="flex items-end justify-between gap-3 px-1">
           <div>
-            <p className="text-sm font-bold text-leaf-700">Agenda</p>
+            <p className="text-sm font-bold text-leaf-700">Planning</p>
             <h3 className="text-xl font-black text-stone-950">Futurs repas</h3>
           </div>
           <span className="text-sm font-bold text-stone-500">{plannedItems.length} repas</span>
@@ -224,8 +226,6 @@ export function MealsPage({
           <button type="button" className="tap-card w-full border-dashed text-center" onClick={onGoRecipes}>Ajoute une recette pour commencer ton planning.</button>
         )}
       </section>
-
-      <GoogleAgenda connected={calendarConnected} onConnect={onConnectCalendar} />
 
       <section className="app-panel p-4">
         <div>

@@ -18,7 +18,7 @@ interface LayoutProps {
 const viewTitles: Record<AppView, string> = {
   home: 'Aujourd’hui',
   inventory: 'Inventaire',
-  meals: 'Repas',
+  meals: 'Agenda',
   shopping: 'Courses',
   recipes: 'Recettes',
   profile: 'Profil',
