@@ -28,7 +28,7 @@ export function Layout({ activeView, onChangeView, shoppingCount, onOpenProfile,
   const [expiryHiddenForSession, setExpiryHiddenForSession] = useState(() => typeof window !== 'undefined' && window.sessionStorage.getItem('basil:hide-expiry-banner') === '1');
   const expiryDays = expiringFood ? daysUntil(expiringFood.expirationDate) : null;
   return (
-    <div className="min-h-dvh pb-28 text-stone-800">
+    <div className="flex min-h-dvh flex-col text-stone-800">
       <header className="sticky top-0 z-30 border-b border-leaf-100/80 bg-oat-50/95 px-3 pt-[calc(env(safe-area-inset-top)+0.5rem)] backdrop-blur">
         <div className="mx-auto flex max-w-md items-center justify-between pb-2.5">
           <div className="flex items-center gap-3">
@@ -59,7 +59,7 @@ export function Layout({ activeView, onChangeView, shoppingCount, onOpenProfile,
           </div>
         ) : null}
       </header>
-      <main className="mx-auto flex max-w-md flex-col gap-3 px-3 py-3">{children}</main>
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3 px-3 py-3 pb-28">{children}</main>
       <BottomNav activeView={activeView} onChange={onChangeView} shoppingCount={shoppingCount} />
     </div>
   );
