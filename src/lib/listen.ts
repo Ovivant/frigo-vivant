@@ -187,9 +187,11 @@ export function createListener(callbacks: ListenerCallbacks): Listener {
         const blob = await recordUtterance(input, token);
         if (!blob || token !== loopToken || !wanted) continue;
         callbacks.onInterim?.('…');
+        callbacks.onStatus?.('Je traite ta phrase…');
         try {
           const text = await transcribeAudio(blob);
           if (text && token === loopToken && wanted) callbacks.onText(text);
+          else if (token === loopToken && wanted) callbacks.onStatus?.('Je n’ai rien entendu. Redis-le, un peu plus fort.');
         } catch (error) {
           wanted = false;
           callbacks.onStop?.(error instanceof Error ? error.message : 'Transcription impossible.');
