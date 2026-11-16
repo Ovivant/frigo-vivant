@@ -38,6 +38,7 @@ import type {
   GroceryStore,
   ImportedRecipe,
   MealPlanItem,
+  MealSlotId,
   OpeningTimeRange,
   MealSuggestion,
   PurchaseHistoryEntry,
@@ -898,6 +899,17 @@ function App() {
     setActiveView('meals');
   };
 
+  // Déplacer un repas change sa date, son moment, et ses horaires : on recalcule les créneaux
+  // pour que la synchronisation Google Agenda puisse mettre l'événement à jour.
+  const rescheduleMeal = (planItemId: string, patch: { plannedFor?: string; mealType?: MealSlotId }) => {
+    updateData((current) => ({
+      ...current,
+      mealPlan: current.mealPlan.map((item) => item.id === planItemId
+        ? schedulePlanItem({ ...item, ...patch, scheduledStart: undefined, scheduledEnd: undefined }, current.profile)
+        : item),
+    }));
+  };
+
   const removePlannedRecipe = (planItemId: string) => {
     updateData((current) => {
       const mealPlan = current.mealPlan.filter((item) => item.id !== planItemId);
@@ -1395,6 +1407,7 @@ function App() {
           onCookPlannedRecipe={cookPlannedRecipe}
           onRemovePlannedRecipe={removePlannedRecipe}
           onUpdatePlannedRecipeServings={updatePlannedRecipeServings}
+          onRescheduleMeal={rescheduleMeal}
           calendarConnected={data.profile.calendar?.connectionState === 'connecté'}
           onConnectCalendar={connectCalendar}
         />
