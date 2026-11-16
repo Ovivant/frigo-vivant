@@ -6,7 +6,7 @@ const load = async (entry) => {
   const { outputFiles } = await build({ entryPoints: [entry], bundle: true, write: false, platform: 'node', format: 'esm' });
   return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 };
-const { buildShoppingRun, ingredientKey } = await load('src/lib/shoppingRun.ts');
+const { buildShoppingRun, ingredientKey, priceOptionsFor } = await load('src/lib/shoppingRun.ts');
 
 const item = (overrides) => ({
   id: overrides.id ?? `id-${Math.random()}`,
@@ -76,4 +76,28 @@ test('une ligne fusionnée n est cochée que si tous ses articles le sont', () =
   ], categories);
   assert.equal(sections[0].category, 'Fruits & légumes');
   assert.equal(sections[0].lines[0].purchased, false);
+});
+
+test('les prix connus sont listés par magasin, le moins cher en premier, dernier relevé gardé', () => {
+  const record = (overrides) => ({
+    id: Math.random().toString(),
+    productName: 'Poireaux',
+    store: 'Carrefour',
+    price: 2,
+    quantity: 1,
+    unit: 'kg',
+    pricePerUnit: 2,
+    purchaseDate: '2026-10-01',
+    isOrganic: false,
+    isLocal: false,
+    source: 'ticket',
+    ...overrides,
+  });
+  const options = priceOptionsFor('poireau', [
+    record({ store: 'Carrefour', pricePerUnit: 2.5, purchaseDate: '2026-09-01' }),
+    record({ store: 'Carrefour', pricePerUnit: 3, purchaseDate: '2026-10-05' }),
+    record({ store: 'Lidl', pricePerUnit: 1.8, purchaseDate: '2026-10-02' }),
+    record({ store: 'Biocoop', productName: 'Carottes', pricePerUnit: 0.5 }),
+  ]);
+  assert.deepEqual(options.map((option) => [option.store, option.pricePerUnit]), [['Lidl', 1.8], ['Carrefour', 3]]);
 });

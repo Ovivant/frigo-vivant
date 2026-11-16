@@ -1,4 +1,4 @@
-import type { FoodCategory, ShoppingItem } from '../types';
+import type { FoodCategory, ShoppingItem, StorePriceRecord } from '../types';
 import { formatDecimal } from './format';
 
 const singularWord = (word: string) => {
@@ -91,4 +91,26 @@ export const buildShoppingRun = (items: ShoppingItem[], categories: FoodCategory
   if (done.length) sections.push({ category: 'Dans le panier', lines: done });
 
   return sections;
+};
+
+export interface StorePriceOption {
+  store: string;
+  pricePerUnit: number;
+  unit: string;
+  date: string;
+}
+
+/** Dernier prix connu dans chaque magasin pour un ingrédient, du moins cher au plus cher. */
+export const priceOptionsFor = (name: string, records: StorePriceRecord[]): StorePriceOption[] => {
+  const key = ingredientKey(name);
+  const latest = new Map<string, StorePriceOption>();
+  for (const record of records) {
+    const matches = ingredientKey(record.productName) === key || (record.normalizedProductName ? ingredientKey(record.normalizedProductName) === key : false);
+    if (!matches || !Number.isFinite(record.pricePerUnit)) continue;
+    const current = latest.get(record.store);
+    if (!current || record.purchaseDate > current.date) {
+      latest.set(record.store, { store: record.store, pricePerUnit: record.pricePerUnit, unit: record.unit || 'unité', date: record.purchaseDate });
+    }
+  }
+  return [...latest.values()].sort((a, b) => a.pricePerUnit - b.pricePerUnit);
 };

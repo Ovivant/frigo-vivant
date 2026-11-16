@@ -1,10 +1,13 @@
-import { Camera, CheckCircle2, ClipboardCopy, ExternalLink, FileText, Loader2, Plus, RefreshCcw, Share2, ShoppingBag, Upload, X } from 'lucide-react';
+import { Camera, Circle, CheckCircle2, ClipboardCopy, ExternalLink, FileText, Loader2, Plus, RefreshCcw, Share2, ShoppingBag, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FoodCategory, FoodItem, GroceryStore, OpeningTimeRange, PurchaseHistoryEntry, ShoppingItem, StorageLocation, StorePriceRecord, UserProfile, Weekday } from '../types';
 import { formatCurrency, formatDecimal, newId, parseFrenchDecimal } from '../lib/format';
 import { isoInDays } from '../lib/date';
 import { EmptyState } from '../components/EmptyState';
 import { ShoppingRun } from '../components/ShoppingRun';
+import { ShoppingItemSheet } from '../components/ShoppingItemSheet';
+import { SwipeRow } from '../components/SwipeRow';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Toast } from '../components/Toast';
 import { getNextOpening, isFrenchPublicHoliday, isStoreOpen, weekdayLabels } from '../lib/stores';
 import { parseInvoiceText, readInvoiceFile, verifyInvoiceItemsOnline } from '../lib/invoiceImport';
@@ -85,16 +88,9 @@ interface ShoppingPageProps {
   onImportTicketItems: (items: ParsedTicketItem[], matches?: TicketMatches, fingerprint?: string) => void;
   onUpdateShoppingItemStore: (itemId: string, storeName: string) => void;
   onUpdateShoppingItem: (itemId: string, patch: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'unit' | 'category'>>) => void;
-  onRemoveShoppingItem: (itemId: string) => void;
+  onRemoveShoppingItems: (itemIds: string[]) => void;
   purchaseHistory: PurchaseHistoryEntry[];
   onReusePurchaseList: (entry: PurchaseHistoryEntry) => void;
-}
-
-interface ItemDraft {
-  name: string;
-  quantity: string;
-  unit: string;
-  category: FoodCategory;
 }
 
 export function ShoppingPage({
@@ -111,14 +107,15 @@ export function ShoppingPage({
   onImportTicketItems,
   onUpdateShoppingItemStore,
   onUpdateShoppingItem,
-  onRemoveShoppingItem,
+  onRemoveShoppingItems,
   purchaseHistory,
   onReusePurchaseList,
 }: ShoppingPageProps) {
   const [name, setName] = useState('');
-  const [listMode, setListMode] = useState<'detail' | 'course'>('detail');
-  const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<ItemDraft | null>(null);
+  const [listMode, setListMode] = useState<'edit' | 'course'>('edit');
+  const [sheetIds, setSheetIds] = useState<string[] | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [category, setCategory] = useState<FoodCategory>('Fruits & légumes');
   const [copied, setCopied] = useState(false);
   const [ticketText, setTicketText] = useState('');
@@ -377,36 +374,21 @@ export function ShoppingPage({
     });
   };
 
-  const startEditing = (item: ShoppingItem) => {
-    setEditingItemId(item.id);
-    setDraft({ name: item.name, quantity: String(item.quantity), unit: item.unit, category: item.category });
+  const openSheet = (ids: string[]) => setSheetIds(ids);
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]));
   };
 
-  const stopEditing = () => {
-    setEditingItemId(null);
-    setDraft(null);
+  const removeItems = (ids: string[]) => {
+    if (!ids.length) return;
+    onRemoveShoppingItems(ids);
+    setSelectedIds((current) => current.filter((id) => !ids.includes(id)));
+    setSheetIds((current) => (current ? current.filter((id) => !ids.includes(id)) : current));
+    setToast(ids.length > 1 ? `${ids.length} articles retirés` : 'Article retiré des courses');
   };
 
-  const saveEditing = (item: ShoppingItem) => {
-    if (!draft) return;
-    const trimmedName = draft.name.trim();
-    if (!trimmedName) return;
-    const quantity = parseFrenchDecimal(draft.quantity);
-    onUpdateShoppingItem(item.id, {
-      name: trimmedName,
-      quantity: quantity && quantity > 0 ? quantity : item.quantity,
-      unit: draft.unit.trim(),
-      category: draft.category,
-    });
-    stopEditing();
-    setToast('Article modifié');
-  };
-
-  const removeItem = (item: ShoppingItem) => {
-    onRemoveShoppingItem(item.id);
-    stopEditing();
-    setToast('Article retiré des courses');
-  };
+  const sheetItems = sheetIds ? items.filter((item) => sheetIds.includes(item.id)) : [];
 
   const openAppOrWebsite = (store: GroceryStore) => {
     const destination = store.appUrl || store.website;
@@ -795,16 +777,26 @@ export function ShoppingPage({
 
       {items.length ? (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className={`chip justify-center ${listMode === 'detail' ? 'chip-active' : ''}`} onClick={() => setListMode('detail')} aria-pressed={listMode === 'detail'}>Liste détaillée</button>
-          <button type="button" className={`chip justify-center ${listMode === 'course' ? 'chip-active' : ''}`} onClick={() => setListMode('course')} aria-pressed={listMode === 'course'}>Mode course</button>
+          <button type="button" className={`chip justify-center ${listMode === 'edit' ? 'chip-active' : ''}`} onClick={() => { setListMode('edit'); }} aria-pressed={listMode === 'edit'}>Modifier liste</button>
+          <button type="button" className={`chip justify-center ${listMode === 'course' ? 'chip-active' : ''}`} onClick={() => { setListMode('course'); setSelectedIds([]); }} aria-pressed={listMode === 'course'}>Mode course</button>
+        </div>
+      ) : null}
+
+      {items.length && listMode === 'edit' && selectedIds.length ? (
+        <div className="app-panel flex items-center justify-between gap-3 p-3">
+          <p className="text-sm font-black text-stone-800">{selectedIds.length} sélectionné{selectedIds.length > 1 ? 's' : ''}</p>
+          <div className="flex gap-2">
+            <button type="button" className="secondary-button !min-h-10 !px-3 !text-sm" onClick={() => setSelectedIds([])}>Annuler</button>
+            <button type="button" className="primary-button !min-h-10 !px-3 !text-sm" onClick={() => setConfirmBulkDelete(true)}>Supprimer</button>
+          </div>
         </div>
       ) : null}
 
       {items.length && listMode === 'course' ? (
-        <ShoppingRun items={items} categories={categories} onSetPurchased={setPurchasedMany} />
+        <ShoppingRun items={items} categories={categories} onSetPurchased={setPurchasedMany} onOpen={openSheet} onDelete={removeItems} />
       ) : null}
 
-      {items.length && listMode === 'detail' ? (
+      {items.length && listMode === 'edit' ? (
         categories.map((group) => {
           const groupItems = items.filter((item) => item.category === group).sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
           if (!groupItems.length) return null;
@@ -817,17 +809,19 @@ export function ShoppingPage({
                 const bestPrice = getBestPrice(item.name);
                 const displayStore = item.suggestedStore || profile.favoriteStores[0] || 'Magasin à choisir';
                 return (
-                  <article key={item.id} className={`app-panel p-4 ${item.purchased ? 'opacity-70' : ''}`}>
+                  <SwipeRow key={item.id} onSwipeLeft={() => removeItems([item.id])} onSwipeRight={() => openSheet([item.id])}>
+                  <article className={`app-panel p-4 ${item.purchased ? 'opacity-70' : ''}`}>
                     <div className="flex items-start gap-3">
                       <button
                         type="button"
                         className={`grid h-12 w-12 shrink-0 place-items-center rounded-[8px] border ${
-                          item.purchased ? 'border-leaf-400 bg-leaf-100 text-leaf-700' : 'border-leaf-200 bg-white text-stone-400'
+                          selectedIds.includes(item.id) ? 'border-leaf-400 bg-leaf-100 text-leaf-700' : 'border-leaf-200 bg-white text-stone-400'
                         }`}
-                        onClick={() => onTogglePurchased(item.id)}
-                        aria-label={item.purchased ? 'Marquer non acheté' : 'Marquer acheté'}
+                        onClick={() => toggleSelected(item.id)}
+                        aria-pressed={selectedIds.includes(item.id)}
+                        aria-label={selectedIds.includes(item.id) ? `Désélectionner ${item.name}` : `Sélectionner ${item.name}`}
                       >
-                        <CheckCircle2 aria-hidden className="h-5 w-5" />
+                        {selectedIds.includes(item.id) ? <CheckCircle2 aria-hidden className="h-5 w-5" /> : <Circle aria-hidden className="h-5 w-5" />}
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-3">
@@ -900,42 +894,43 @@ export function ShoppingPage({
                           <p className="mt-1 text-sm font-semibold text-stone-700">{formatCurrency(item.price)}</p>
                         ) : null}
 
-                        {editingItemId === item.id && draft ? (
-                          <form
-                            className="mt-3 grid gap-2 rounded-[8px] border border-leaf-100 bg-white p-3"
-                            onSubmit={(event) => { event.preventDefault(); saveEditing(item); }}
-                          >
-                            <input className="field" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} aria-label="Nom de l'article" required />
-                            <div className="grid grid-cols-[1fr_1fr] gap-2">
-                              <input className="field" inputMode="decimal" value={draft.quantity} onChange={(event) => setDraft({ ...draft, quantity: event.target.value })} aria-label="Quantité" />
-                              <input className="field" value={draft.unit} onChange={(event) => setDraft({ ...draft, unit: event.target.value })} aria-label="Unité" placeholder="g, pièce…" />
-                            </div>
-                            <select className="field" value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as FoodCategory })} aria-label="Rayon">
-                              {categories.map((category) => <option key={category} value={category}>{category}</option>)}
-                            </select>
-                            <div className="grid grid-cols-3 gap-2">
-                              <button type="submit" className="primary-button !px-2 !text-sm">Enregistrer</button>
-                              <button type="button" className="secondary-button !px-2 !text-sm" onClick={stopEditing}>Annuler</button>
-                              <button type="button" className="secondary-button !px-2 !text-sm !text-clay-500" onClick={() => removeItem(item)}>Supprimer</button>
-                            </div>
-                          </form>
-                        ) : (
-                          <button
-                            type="button"
-                            className="mt-2 text-sm font-semibold text-stone-500 underline decoration-dotted underline-offset-2"
-                            onClick={() => startEditing(item)}
-                          >
-                            Modifier
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          className="mt-2 text-sm font-semibold text-stone-500 underline decoration-dotted underline-offset-2"
+                          onClick={() => openSheet([item.id])}
+                        >
+                          Modifier
+                        </button>
                       </div>
                     </div>
                   </article>
+                  </SwipeRow>
                 );
               })}
             </section>
           );
         })
+      ) : null}
+      {sheetIds && sheetItems.length ? (
+        <ShoppingItemSheet
+          key={sheetIds.join(',')}
+          items={sheetItems}
+          categories={categories}
+          storePriceRecords={storePriceRecords}
+          onSave={(id, patch) => onUpdateShoppingItem(id, patch)}
+          onDelete={removeItems}
+          onClose={() => setSheetIds(null)}
+        />
+      ) : null}
+      {confirmBulkDelete ? (
+        <ConfirmDialog
+          title="Supprimer les articles ?"
+          message={`${selectedIds.length} article${selectedIds.length > 1 ? 's seront retirés' : ' sera retiré'} de la liste de courses.`}
+          confirmLabel="Supprimer"
+          destructive
+          onConfirm={() => { removeItems(selectedIds); setSelectedIds([]); setConfirmBulkDelete(false); }}
+          onCancel={() => setConfirmBulkDelete(false)}
+        />
       ) : null}
       {!items.length ? (
         <EmptyState title="Liste vide">Ajoute les ingrédients manquants depuis une suggestion de repas ou saisis un article.</EmptyState>

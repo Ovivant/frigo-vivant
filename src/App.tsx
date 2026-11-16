@@ -578,10 +578,10 @@ function App() {
     }));
   };
 
-  const removeShoppingItem = (itemId: string) => {
+  const removeShoppingItems = (itemIds: string[]) => {
     updateData((current) => ({
       ...current,
-      shoppingItems: current.shoppingItems.filter((item) => item.id !== itemId),
+      shoppingItems: current.shoppingItems.filter((item) => !itemIds.includes(item.id)),
     }));
   };
 
@@ -1434,7 +1434,7 @@ function App() {
           onImportTicketItems={importTicketItems}
           onUpdateShoppingItemStore={updateShoppingItemStore}
           onUpdateShoppingItem={updateShoppingItem}
-          onRemoveShoppingItem={removeShoppingItem}
+          onRemoveShoppingItems={removeShoppingItems}
           purchaseHistory={data.purchaseHistory ?? []}
           onReusePurchaseList={reusePurchaseList}
         />
