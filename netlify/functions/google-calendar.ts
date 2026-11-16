@@ -29,9 +29,43 @@ export default async (request: Request) => {
   if (!user) return json({ error: 'Session Supabase invalide. Reconnecte-toi puis réessaie.' }, 401);
 
   try {
-    const body = await request.json() as { action?: 'sync' | 'reconcile' | 'availability'; calendarId?: string; events?: EventInput[]; existingLinks?: EventLink[]; timeMin?: string; timeMax?: string };
+    const body = await request.json() as { action?: 'sync' | 'reconcile' | 'availability' | 'agenda'; calendarId?: string; events?: EventInput[]; existingLinks?: EventLink[]; timeMin?: string; timeMax?: string };
     const connection = await googleAccessToken(user.id, config);
     const calendarId = body.calendarId || connection.calendarId || 'primary';
+
+    // Lecture seule : liste des rendez-vous à venir, Sarah inclus.
+    // Les titres ne servent qu'à l'affichage et ne sont jamais enregistrés.
+    if (body.action === 'agenda') {
+      const params = new URLSearchParams({
+        singleEvents: 'true',
+        orderBy: 'startTime',
+        timeMin: body.timeMin || new Date().toISOString(),
+        timeMax: body.timeMax || new Date(Date.now() + 14 * 86_400_000).toISOString(),
+        maxResults: '100',
+      });
+      const payload = await googleJson<{ items?: Array<{
+        id: string;
+        summary?: string;
+        start?: { dateTime?: string; date?: string };
+        end?: { dateTime?: string; date?: string };
+        htmlLink?: string;
+        location?: string;
+        extendedProperties?: { private?: Record<string, string> };
+      }> }>(`${calendarUrl(calendarId, 'events')}?${params}`, connection.accessToken);
+      return json({
+        events: (payload.items ?? []).map((item) => ({
+          id: item.id,
+          title: item.summary || 'Sans titre',
+          start: item.start?.dateTime || item.start?.date || '',
+          end: item.end?.dateTime || item.end?.date || '',
+          allDay: Boolean(item.start?.date && !item.start?.dateTime),
+          isSarah: item.extendedProperties?.private?.frigoVivant === 'true',
+          htmlLink: item.htmlLink,
+          location: item.location,
+        })),
+        calendarId,
+      });
+    }
 
     if (body.action === 'availability') {
       const params = new URLSearchParams({
