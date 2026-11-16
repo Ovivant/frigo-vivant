@@ -1,4 +1,4 @@
-import { BookOpen, ChefHat, ExternalLink, FileText, Minus, Plus, RefreshCcw, Save, Upload, Wand2, X } from 'lucide-react';
+import { BookOpen, CalendarClock, ChefHat, ExternalLink, FileText, Minus, Plus, RefreshCcw, Save, Upload, Wand2, X } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '../components/EmptyState';
 import { CulinaryMemory } from '../components/CulinaryMemory';
@@ -7,7 +7,9 @@ import { MealSuggestionCard } from '../components/MealSuggestionCard';
 import { Toast } from '../components/Toast';
 import { newId } from '../lib/format';
 import { isRecipeReady, recipeDiet } from '../lib/health';
-import type { BookRecipe, ImportedRecipe, MealPlanItem, MealSuggestion, PreferenceMemory, RecipeBookSource, UserProfile } from '../types';
+import { getGoogleCalendarAvailability } from '../lib/googleCalendar';
+import { daysFromToday, describeMealDate, mealDateState, nextFreeMealDate, type BusySlot } from '../lib/mealReschedule';
+import type { BookRecipe, ImportedRecipe, MealPlanItem, MealSlotId, MealSuggestion, PreferenceMemory, RecipeBookSource, UserProfile } from '../types';
 
 interface MealsPageProps {
   suggestions: MealSuggestion[];
@@ -29,9 +31,17 @@ interface MealsPageProps {
   onCookPlannedRecipe: (item: MealPlanItem) => void;
   onRemovePlannedRecipe: (itemId: string) => void;
   onUpdatePlannedRecipeServings: (itemId: string, delta: number) => void;
+  onRescheduleMeal: (itemId: string, patch: { plannedFor?: string; mealType?: MealSlotId }) => void;
   calendarConnected: boolean;
   onConnectCalendar: () => void;
 }
+
+const mealSlotOptions: Array<{ id: MealSlotId; label: string }> = [
+  { id: 'petit-déjeuner', label: 'Petit-déjeuner' },
+  { id: 'déjeuner', label: 'Déjeuner' },
+  { id: 'collation', label: 'Collation' },
+  { id: 'dîner', label: 'Dîner' },
+];
 
 const parseMarkdownRecipe = (text: string): ImportedRecipe | null => {
   const lines = text.trim().split('\n').map((l) => l.trim());
@@ -131,6 +141,7 @@ export function MealsPage({
   onCookPlannedRecipe,
   onRemovePlannedRecipe,
   onUpdatePlannedRecipeServings,
+  onRescheduleMeal,
   calendarConnected,
   onConnectCalendar,
 }: MealsPageProps) {
@@ -142,7 +153,14 @@ export function MealsPage({
   const [importText, setImportText] = useState('');
   const [importResult, setImportResult] = useState('');
   const [toast, setToast] = useState('');
+  const [now] = useState(() => new Date());
+  const [busySlots, setBusySlots] = useState<BusySlot[]>([]);
+  const [reschedulingId, setReschedulingId] = useState<string | null>(null);
+  const [planMessage, setPlanMessage] = useState('');
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const plannedItems = mealPlan.filter((item) => !item.cookedAt).sort((a, b) => a.plannedFor.localeCompare(b.plannedFor));
+  const overdueItems = plannedItems.filter((item) => mealDateState(item.plannedFor, now) === 'passé');
+  const upcomingItems = plannedItems.filter((item) => mealDateState(item.plannedFor, now) !== 'passé');
   const titleForPlan = (item: MealPlanItem) => importedRecipes.find((recipe) => recipe.id === item.recipeId)?.title ?? item.title;
   const compatibleRecipes = importedRecipes.filter((recipe) => !recipeDiet(recipe, profile).blocked.length);
 
@@ -168,6 +186,116 @@ export function MealsPage({
     }
   };
 
+  const busySlotsFromCalendar = async (): Promise<BusySlot[]> => {
+    if (!calendarConnected) return [];
+    if (busySlots.length) return busySlots;
+    try {
+      const result = await getGoogleCalendarAvailability(now.toISOString(), new Date(now.getTime() + 21 * 86_400_000).toISOString());
+      const fresh = result.busy;
+      setBusySlots(fresh);
+      return fresh;
+    } catch {
+      return [];
+    }
+  };
+
+  const rescheduleToFreeSlot = async (item: MealPlanItem) => {
+    setReschedulingId(item.id);
+    setPlanMessage('');
+    const busy = await busySlotsFromCalendar();
+    const date = nextFreeMealDate({ mealPlan, profile, now, ignoreId: item.id, slot: item.mealType, busy });
+    setReschedulingId(null);
+    if (!date) {
+      setPlanMessage('Aucun créneau libre trouvé dans les 3 prochaines semaines. Choisis une date à la main.');
+      return;
+    }
+    onRescheduleMeal(item.id, { plannedFor: date });
+    setPlanMessage(`${titleForPlan(item)} reporté ${describeMealDate(date, now)}.`);
+  };
+
+  const rescheduleAllOverdue = async () => {
+    const busy = await busySlotsFromCalendar();
+    const plan = [...mealPlan];
+    let moved = 0;
+    for (const item of overdueItems) {
+      const date = nextFreeMealDate({ mealPlan: plan, profile, now, ignoreId: item.id, slot: item.mealType, busy });
+      if (!date) continue;
+      onRescheduleMeal(item.id, { plannedFor: date });
+      const index = plan.findIndex((entry) => entry.id === item.id);
+      if (index >= 0) plan[index] = { ...plan[index], plannedFor: date };
+      moved += 1;
+    }
+    setPlanMessage(moved ? `${moved} repas reporté${moved > 1 ? 's' : ''} sur les prochains créneaux libres.` : 'Aucun créneau libre trouvé.');
+  };
+
+  const renderMealCard = (item: MealPlanItem) => {
+    const recipe = importedRecipes.find((entry) => entry.id === item.recipeId);
+    const warnings = recipe ? recipeDiet(recipe, profile).warnings : [];
+    const state = mealDateState(item.plannedFor, now);
+    return (
+      <article key={item.id} className="app-panel p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-leaf-700">
+              <span>{new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }).format(new Date(`${item.plannedFor}T12:00:00`))}</span>
+              <span className={`rounded-[8px] px-2 py-0.5 text-xs font-black ${state === 'passé' ? 'bg-orange-100 text-orange-950' : 'bg-leaf-50 text-leaf-700'}`}>{describeMealDate(item.plannedFor, now)}</span>
+            </p>
+            <h4 className="mt-1 text-lg font-black text-stone-950">{titleForPlan(item)}</h4>
+            <div className="mt-2 flex items-center gap-2 text-sm text-stone-600">
+              <span className="font-semibold">{item.servings || 1} portion{(item.servings || 1) > 1 ? 's' : ''}</span>
+              <button type="button" className="icon-button !h-8 !w-8 !border-stone-200 !text-stone-600" onClick={() => onUpdatePlannedRecipeServings(item.id, -1)} aria-label="Retirer une portion">
+                <Minus aria-hidden className="h-4 w-4" />
+              </button>
+              <button type="button" className="icon-button !h-8 !w-8 !border-stone-200 !text-stone-600" onClick={() => onUpdatePlannedRecipeServings(item.id, 1)} aria-label="Ajouter une portion">
+                <Plus aria-hidden className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+          <button type="button" className="icon-button !h-10 !w-10 !border-stone-200 !text-stone-500" onClick={() => onRemovePlannedRecipe(item.id)} aria-label="Retirer ce repas du planning"><X aria-hidden className="h-5 w-5" /></button>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <label className="text-xs font-black uppercase tracking-[0.1em] text-stone-500">
+            Date
+            <input
+              type="date"
+              className="field mt-1 !min-h-12 !px-3 !text-sm"
+              value={item.plannedFor}
+              min={todayIso}
+              onChange={(event) => { if (event.target.value) onRescheduleMeal(item.id, { plannedFor: event.target.value }); }}
+              aria-label={`Date de ${item.title}`}
+            />
+          </label>
+          <label className="text-xs font-black uppercase tracking-[0.1em] text-stone-500">
+            Repas
+            <select
+              className="field mt-1 !min-h-12 !px-2 !text-sm"
+              value={item.mealType}
+              onChange={(event) => onRescheduleMeal(item.id, { mealType: event.target.value as MealSlotId })}
+              aria-label={`Moment de ${item.title}`}
+            >
+              {mealSlotOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+        </div>
+
+        {state === 'passé' ? (
+          <button type="button" className="secondary-button mt-2 w-full !min-h-12" disabled={reschedulingId === item.id} onClick={() => void rescheduleToFreeSlot(item)}>
+            <CalendarClock aria-hidden className="h-5 w-5" />
+            {reschedulingId === item.id ? 'Recherche d’un créneau…' : calendarConnected ? 'Reporter au prochain créneau libre (agenda inclus)' : 'Reporter au prochain créneau libre'}
+          </button>
+        ) : null}
+
+        {warnings.length ? <p className="mt-2 text-sm font-bold text-orange-800">À limiter : {warnings.join(', ')}</p> : null}
+        {recipe && !isRecipeReady(recipe, profile) ? <p className="mt-2 text-sm font-bold text-orange-800">Recette à vérifier : fiche incomplète ou restriction alimentaire.</p> : null}
+        <button type="button" className="secondary-button mt-4 w-full !min-h-12" disabled={Boolean(recipe && !isRecipeReady(recipe, profile))} onClick={() => onCookPlannedRecipe(item)}>
+          <ChefHat aria-hidden className="h-5 w-5" />
+          Cuisiner avec Sarah
+        </button>
+      </article>
+    );
+  };
+
   return (
     <>
       <section className="overflow-hidden rounded-[8px] bg-leaf-700 p-5 text-white shadow-soft">
@@ -186,45 +314,36 @@ export function MealsPage({
 
       <GoogleAgenda connected={calendarConnected} onConnect={onConnectCalendar} />
 
+      {overdueItems.length ? (
+        <section className="space-y-3">
+          <div className="flex items-end justify-between gap-3 px-1">
+            <div>
+              <p className="text-sm font-bold text-clay-500">Dates passées</p>
+              <h3 className="text-xl font-black text-stone-950">À replanifier</h3>
+            </div>
+            {overdueItems.length > 1 ? (
+              <button type="button" className="chip !min-h-9 !px-3 !text-xs" onClick={() => void rescheduleAllOverdue()}>Tout reporter</button>
+            ) : (
+              <span className="text-sm font-bold text-stone-500">{overdueItems.length} repas</span>
+            )}
+          </div>
+          {overdueItems.map((item) => renderMealCard(item))}
+        </section>
+      ) : null}
+
       <section className="space-y-3">
         <div className="flex items-end justify-between gap-3 px-1">
           <div>
             <p className="text-sm font-bold text-leaf-700">Planning</p>
             <h3 className="text-xl font-black text-stone-950">Futurs repas</h3>
           </div>
-          <span className="text-sm font-bold text-stone-500">{plannedItems.length} repas</span>
+          <span className="text-sm font-bold text-stone-500">{upcomingItems.length} repas</span>
         </div>
-        {plannedItems.length ? plannedItems.map((item) => {
-          const recipe = importedRecipes.find((entry) => entry.id === item.recipeId);
-          const warnings = recipe ? recipeDiet(recipe, profile).warnings : [];
-          return (
-          <article key={item.id} className="app-panel p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-leaf-700">{new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }).format(new Date(`${item.plannedFor}T12:00:00`))}</p>
-                <h4 className="mt-1 text-lg font-black text-stone-950">{titleForPlan(item)}</h4>
-                <div className="mt-2 flex items-center gap-2 text-sm text-stone-600">
-                  <span className="font-semibold">{item.servings || 1} portion{(item.servings || 1) > 1 ? 's' : ''}</span>
-                  <button type="button" className="icon-button !h-8 !w-8 !border-stone-200 !text-stone-600" onClick={() => onUpdatePlannedRecipeServings(item.id, -1)} aria-label="Retirer une portion">
-                    <Minus aria-hidden className="h-4 w-4" />
-                  </button>
-                  <button type="button" className="icon-button !h-8 !w-8 !border-stone-200 !text-stone-600" onClick={() => onUpdatePlannedRecipeServings(item.id, 1)} aria-label="Ajouter une portion">
-                    <Plus aria-hidden className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <button type="button" className="icon-button !h-10 !w-10 !border-stone-200 !text-stone-500" onClick={() => onRemovePlannedRecipe(item.id)} aria-label="Retirer ce repas du planning"><X aria-hidden className="h-5 w-5" /></button>
-            </div>
-            {warnings.length ? <p className="mt-2 text-sm font-bold text-orange-800">À limiter : {warnings.join(', ')}</p> : null}
-            {recipe && !isRecipeReady(recipe, profile) ? <p className="mt-2 text-sm font-bold text-orange-800">Recette à vérifier : fiche incomplète ou restriction alimentaire.</p> : null}
-            <button type="button" className="secondary-button mt-4 w-full !min-h-12" disabled={Boolean(recipe && !isRecipeReady(recipe, profile))} onClick={() => onCookPlannedRecipe(item)}>
-              <ChefHat aria-hidden className="h-5 w-5" />
-              Cuisiner avec Sarah
-            </button>
-          </article>
-        ); }) : (
+        {planMessage ? <p className="px-1 text-sm font-bold text-leaf-700">{planMessage}</p> : null}
+        {upcomingItems.length ? upcomingItems.map((item) => renderMealCard(item)) : (
           <button type="button" className="tap-card w-full border-dashed text-center" onClick={onGoRecipes}>Ajoute une recette pour commencer ton planning.</button>
         )}
+        {calendarConnected ? <p className="px-1 text-xs text-stone-500">Le report évite les rendez-vous de ton agenda Google. Les changements de date partent vers Google à la prochaine synchronisation (Profil).</p> : null}
       </section>
 
       <section className="app-panel p-4">
