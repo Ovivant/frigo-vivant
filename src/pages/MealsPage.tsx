@@ -2,6 +2,7 @@ import { BookOpen, ChefHat, ExternalLink, FileText, Minus, Plus, RefreshCcw, Sav
 import { useState } from 'react';
 import { EmptyState } from '../components/EmptyState';
 import { CulinaryMemory } from '../components/CulinaryMemory';
+import { GoogleAgenda } from '../components/GoogleAgenda';
 import { MealSuggestionCard } from '../components/MealSuggestionCard';
 import { Toast } from '../components/Toast';
 import { newId } from '../lib/format';
@@ -28,6 +29,8 @@ interface MealsPageProps {
   onCookPlannedRecipe: (item: MealPlanItem) => void;
   onRemovePlannedRecipe: (itemId: string) => void;
   onUpdatePlannedRecipeServings: (itemId: string, delta: number) => void;
+  calendarConnected: boolean;
+  onConnectCalendar: () => void;
 }
 
 const parseMarkdownRecipe = (text: string): ImportedRecipe | null => {
@@ -128,6 +131,8 @@ export function MealsPage({
   onCookPlannedRecipe,
   onRemovePlannedRecipe,
   onUpdatePlannedRecipeServings,
+  calendarConnected,
+  onConnectCalendar,
 }: MealsPageProps) {
   const [sourceTitle, setSourceTitle] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -219,6 +224,8 @@ export function MealsPage({
           <button type="button" className="tap-card w-full border-dashed text-center" onClick={onGoRecipes}>Ajoute une recette pour commencer ton planning.</button>
         )}
       </section>
+
+      <GoogleAgenda connected={calendarConnected} onConnect={onConnectCalendar} />
 
       <section className="app-panel p-4">
         <div>

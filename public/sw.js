@@ -1,4 +1,4 @@
-const CACHE_NAME = 'frigo-vivant-v10';
+const CACHE_NAME = 'frigo-vivant-v11';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/app-icon.svg', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/meal-planning-hero.png'];
 
 self.addEventListener('install', (event) => {

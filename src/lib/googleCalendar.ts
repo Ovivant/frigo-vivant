@@ -96,3 +96,22 @@ export const reconcileGoogleCalendar = async (existingLinks: CalendarEventLink[]
 // Event titles are used only during this request; they never enter local or Supabase data.
 export const getGoogleCalendarAvailability = async (timeMin: string, timeMax: string) =>
   callCalendarFunction<{ busy: CalendarBusySlot[] }>('google-calendar', { action: 'availability', timeMin, timeMax });
+
+export interface CalendarAgendaEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  isSarah: boolean;
+  htmlLink?: string;
+  location?: string;
+}
+
+/** Lit les rendez-vous à venir de l'agenda Google. Lecture seule, rien n'est enregistré. */
+export const getGoogleCalendarAgenda = async (days = 14) =>
+  callCalendarFunction<{ events: CalendarAgendaEvent[]; calendarId: string }>('google-calendar', {
+    action: 'agenda',
+    timeMin: new Date().toISOString(),
+    timeMax: new Date(Date.now() + days * 86_400_000).toISOString(),
+  });

@@ -1378,6 +1378,8 @@ function App() {
           onCookPlannedRecipe={cookPlannedRecipe}
           onRemovePlannedRecipe={removePlannedRecipe}
           onUpdatePlannedRecipeServings={updatePlannedRecipeServings}
+          calendarConnected={data.profile.calendar?.connectionState === 'connecté'}
+          onConnectCalendar={connectCalendar}
         />
       ) : null}
 
