@@ -45,7 +45,7 @@ export const defaultProfile: UserProfile = {
   },
   microphoneScope: 'repas',
   microphoneScopeConfigured: false,
-  basilVoice: { provider: 'appareil', rate: 0.92, pitch: 1.02 },
+  basilVoice: { provider: 'elevenlabs', rate: 0.92, pitch: 1.02 },
   kitchenEquipment: [
     { id: 'four', label: 'Four', category: 'cuisson', enabled: true },
     { id: 'gaz-5-feux', label: 'Plaques gaz · 5 feux', category: 'cuisson', enabled: true, favorite: true },

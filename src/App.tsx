@@ -25,7 +25,7 @@ import { exportAppData, hasLocalAppData, latestRecoverySnapshot, loadAppData, pa
 import { loadRemoteAppData, saveRemoteAppData } from './lib/supabaseSync';
 import { decideSync, readSyncBaseline, writeSyncBaseline } from './lib/syncDecision';
 import { beginGoogleCalendarConnection, getGoogleCalendarAvailability, reconcileGoogleCalendar, syncGoogleCalendar } from './lib/googleCalendar';
-import { getCurrentSession, getSupabaseClient, isSupabaseConfigured, signInWithEmailLink, signInWithGoogle, signOut } from './lib/supabaseClient';
+import { getCurrentSession, getSupabaseClient, isSupabaseConfigured, setAccountPassword, signInWithEmailLink, signInWithGoogle, signInWithPassword, signOut } from './lib/supabaseClient';
 import { matchStoreFromText, parseTicketText, type ParsedTicketItem } from './lib/ticketParser';
 import type {
   AppData,
@@ -1205,6 +1205,28 @@ function App() {
     }
   };
 
+  const connectWithPassword = async (email: string, password: string) => {
+    try {
+      await signInWithPassword(email, password);
+      setRemoteSyncStatus('Connexion réussie.');
+      return true;
+    } catch (error) {
+      setRemoteSyncStatus(error instanceof Error && /invalid login/i.test(error.message) ? 'Connexion : e-mail ou mot de passe incorrect.' : error instanceof Error ? `Connexion : ${error.message}` : 'Connexion impossible.');
+      return false;
+    }
+  };
+
+  const savePassword = async (password: string) => {
+    try {
+      await setAccountPassword(password);
+      setRemoteSyncStatus('Connexion : mot de passe enregistré. Tu peux le remplir la prochaine fois.');
+      return true;
+    } catch (error) {
+      setRemoteSyncStatus(error instanceof Error ? `Connexion : ${error.message}` : 'Connexion : mot de passe non enregistré.');
+      return false;
+    }
+  };
+
   const disconnectGoogle = async () => {
     try {
       await signOut();
@@ -1421,6 +1443,8 @@ function App() {
             authEmail={authEmail}
             onSignInGoogle={connectGoogle}
             onSignInEmail={connectWithEmail}
+            onSignInPassword={connectWithPassword}
+            onSetPassword={savePassword}
             onSignOut={disconnectGoogle}
             onConnectCalendar={connectCalendar}
             onSyncCalendar={syncCalendar}

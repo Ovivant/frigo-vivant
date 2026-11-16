@@ -56,6 +56,21 @@ export const signInWithEmailLink = async (email: string) => {
   if (error) throw error;
 };
 
+/** Connexion avec mot de passe : pas de lien à ouvrir, donc pas de changement d'application sur iPhone. */
+export const signInWithPassword = async (email: string, password: string) => {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase n’est pas encore configuré pour ce déploiement.');
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+};
+
+export const setAccountPassword = async (password: string) => {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase n’est pas encore configuré pour ce déploiement.');
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+};
+
 export const signOut = async () => {
   const supabase = getSupabaseClient();
   if (!supabase) return;

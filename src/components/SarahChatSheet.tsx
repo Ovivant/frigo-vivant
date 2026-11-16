@@ -159,7 +159,11 @@ export function SarahChatSheet({ profile, foods, mealPlan, shoppingItems, recipe
       setBusy(true);
       try {
         const answer = await askSarahAgent(trimmed, contextFor(foods, mealPlan, shoppingItems, recipeTitles), history);
-        apply(sanitizeActions(answer.actions), answer.reply || 'C’est noté.');
+        const actions = sanitizeActions(answer.actions);
+        if (actions.length) { apply(actions, answer.reply || 'C’est noté.'); return; }
+        const local = parseSarahCommand(trimmed);
+        if (local) { apply(local, answer.reply || 'C’est noté.'); return; }
+        reply(answer.reply || 'C’est noté.');
         return;
       } catch (error) {
         setVoiceStatus(`${error instanceof SarahUnavailableError ? error.message : 'IA indisponible.'} Je réponds sans IA.`);
