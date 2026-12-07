@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 const { outputFiles } = await build({ entryPoints: ['src/lib/ticketParser.ts'], bundle: true, write: false, platform: 'node', format: 'esm' });
 const { parseTicketText } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 
-test('ticket LouBio : produits, poids, codes et remise séparés', () => {
+test('ticket de magasin bio : produits, poids, codes et remise séparés', () => {
   const text = `TICKET DE VENTE
 1 POIS CHICHES AU NATUREL * 4.30 (02)
 Code : 3493832032726
@@ -23,7 +23,7 @@ TARE : 0.008 kg
 Qte : 1.562 kg x 3.90 EUR/kg
 Code : 4077
 Nombre de lignes : 5`;
-  const items = parseTicketText(text, 'Biocoop LouBio');
+  const items = parseTicketText(text, 'Biocoop');
   assert.equal(items.length, 5);
   assert.deepEqual(items.map((item) => item.name), ['POIS CHICHES AU NATUREL', 'CHAIR DE TOMATES 400G', 'CAROTTE BOTTE (PIECE)', 'OIGNON VRAC JAUNE', 'COURGE BUTTERNUT']);
   assert.equal(items[1].quantity, 1);

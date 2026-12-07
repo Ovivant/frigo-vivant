@@ -10,8 +10,8 @@ Application web mobile-first pour gérer l’inventaire alimentaire, les repas, 
 - Export / import JSON
 - Navigation : Accueil, Inventaire, Repas, Courses, Profil
 - Jardin gourmand facultatif, sans retrait de points ni jugement
-- Planning mensuel ajustable, fenêtres de repas souples et adaptation solaire pour Les Vans / Chambonas
-- Profil de cuisine modifiable : four, plaques gaz, extracteur Jazz Max, rice cooker, marmite et autres appareils
+- Planning mensuel ajustable, fenêtres de repas souples et adaptation solaire selon la ville indiquée dans le profil
+- Profil de cuisine modifiable : four, plaques, rice cooker, marmite et autres appareils
 - Recettes filtrées selon le matériel réellement disponible
 - Import de recettes depuis une page web, un PDF texte ou un EPUB, avec aperçu avant validation et normalisation française optionnelle
 - Blocage de l’avoine, du bœuf et du jambon dans les suggestions
@@ -43,8 +43,8 @@ Les signatures de futures capacités sont regroupées dans `src/lib/futureCapabi
 ## V2 envisagée
 
 - Historique d’achats et prix par produit
-- Comparaison entre Les Rayols, Biocoop et magasins en ligne
-- Recherche de produits chez La Fourche ou équivalent
+- Comparaison des prix entre tes magasins et des magasins en ligne
+- Recherche de produits dans des magasins en ligne
 - Suggestions économiques
 - Direction alimentaire ou objectif sportif choisi explicitement, sans score de conformité santé
 

@@ -22,36 +22,14 @@ export const normalizeAppData = (parsed: Partial<AppData>): AppData => {
     'Épicerie sèche': rawExpirationDefaults['Épicerie sèche'] === 120 ? 365 : rawExpirationDefaults['Épicerie sèche'] ?? defaults.profile.defaultExpirationDays?.['Épicerie sèche'],
   };
   const profile = { ...defaults.profile, ...rawProfile, defaultExpirationDays };
-  const favoriteStores = Array.isArray(rawProfile.favoriteStores)
-    ? rawProfile.favoriteStores.map((store) => store === 'Biocoop' ? 'Biocoop LouBio' : store)
-    : defaults.profile.favoriteStores;
+  const favoriteStores = Array.isArray(rawProfile.favoriteStores) ? rawProfile.favoriteStores : defaults.profile.favoriteStores;
   const storedStores = arrayOrDefault(source.stores, defaults.stores);
   const storedLocations = arrayOrDefault(source.storageLocations, defaults.storageLocations);
   const storageLocations = [
     ...storedLocations,
     ...defaults.storageLocations.filter((location) => !storedLocations.some((stored) => stored.id === location.id)),
   ];
-  const stores = storedStores.length
-    ? storedStores.map((store) => {
-        if (store.id !== 'store-biocoop') return store;
-        const official = defaults.stores.find((item) => item.id === 'store-biocoop');
-        if (!official) return store;
-        const storedHours = store.openingHours ?? official.openingHours;
-        const hasOpeningHours = Object.values(storedHours).some((ranges) => ranges.length > 0);
-        return {
-          ...official,
-          ...store,
-          name: official.name,
-          shortName: official.shortName,
-          address: store.address || official.address,
-          phone: store.phone || official.phone,
-          website: store.website || official.website,
-          aliases: Array.from(new Set([...(official.aliases ?? []), ...(store.aliases ?? [])])),
-          openingHours: hasOpeningHours ? storedHours : official.openingHours,
-          notes: store.notes && !store.notes.includes('Horaires à renseigner') ? store.notes : official.notes,
-        };
-      })
-    : defaults.stores;
+  const stores = storedStores;
   const foods = arrayOrDefault(source.foods, defaults.foods).map((food): FoodItem => {
     const shouldBePantryFood = food.category === 'Épicerie sèche' || inferFoodCategory(food.name) === 'Épicerie sèche';
     if (!shouldBePantryFood) return food;
@@ -73,6 +51,9 @@ export const normalizeAppData = (parsed: Partial<AppData>): AppData => {
   return {
     ...defaults,
     ...source,
+    // Des données déjà enregistrées sans ce champ viennent d'une version antérieure :
+    // la personne utilise déjà l'app, on ne lui remontre pas l'écran d'accueil.
+    onboardingCompleted: typeof source.onboardingCompleted === 'boolean' ? source.onboardingCompleted : Object.keys(source).length > 0,
     profile: { ...profile, favoriteStores },
     storageLocations: storageLocations.length ? storageLocations : defaults.storageLocations,
     foods,

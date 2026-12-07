@@ -2,7 +2,7 @@ import { Check, Copy, Edit3, Minus, MoveRight, Plus, Snowflake, Star, Trash2, X 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { FoodItem, FoodOwner, FoodStatus, StorageLocation, UserProfile } from '../types';
 import { daysUntil, getUrgencyLabel, getUrgencyLevel, urgencyClasses } from '../lib/date';
-import { foodHealthCue } from '../lib/health';
+import { foodHealthCue, isWarningCue } from '../lib/health';
 import { formatCurrency, formatQuantity } from '../lib/format';
 import { StatusPill } from './StatusPill';
 
@@ -147,7 +147,7 @@ export function FoodCard({
         <div className="flex flex-wrap gap-2">
           {food.isOrganic ? <StatusPill cue="Bio" /> : null}
           {food.isLocal ? <StatusPill cue="Local" /> : null}
-          <StatusPill cue={cue} tone={cue.startsWith('Attention') || cue.startsWith('Non adapté') ? 'warning' : 'health'} />
+          <StatusPill cue={cue} tone={isWarningCue(cue) ? 'warning' : 'health'} />
         </div>
 
         {/* Quantité — seul endroit où elle apparaît */}

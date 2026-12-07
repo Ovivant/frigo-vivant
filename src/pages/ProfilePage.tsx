@@ -144,7 +144,7 @@ export function ProfilePage({
     <>
       <section className="app-panel p-4">
         <p className="text-sm font-bold text-leaf-700">Profil</p>
-        <h2 className="text-2xl font-black text-stone-950">Préférences de {profile.name}</h2>
+        <h2 className="text-2xl font-black text-stone-950">{profile.name ? `Préférences de ${profile.name}` : 'Mes préférences'}</h2>
         <p className="mt-2 text-sm leading-6 text-stone-600">
           L’app reste utilisable hors ligne. Les données sont enregistrées sur l’appareil, puis synchronisées quand Supabase est disponible.
         </p>
@@ -168,7 +168,7 @@ export function ProfilePage({
       <section id="profil-alimentation" className="app-panel scroll-mt-24 space-y-4 p-4">
         <h3 className="text-lg font-black text-stone-950">Alimentation</h3>
         <label className="field-label">
-          Nom
+          Prénom
           <input className="field mt-1" value={profile.name} onChange={(event) => update('name', event.target.value)} />
         </label>
         <label className="field-label">
@@ -181,6 +181,16 @@ export function ProfilePage({
             className="field mt-1"
             value={profile.forbiddenFoods.join(', ')}
             onChange={(event) => update('forbiddenFoods', splitList(event.target.value))}
+            placeholder="Ex. porc, alcool"
+          />
+        </label>
+        <label className="field-label">
+          Allergies
+          <input
+            className="field mt-1"
+            value={(profile.allergies ?? []).join(', ')}
+            onChange={(event) => update('allergies', splitList(event.target.value))}
+            placeholder="Ex. arachide, fruits à coque, crustacés"
           />
         </label>
         <label className="field-label">
@@ -253,12 +263,12 @@ export function ProfilePage({
             <p className="mt-1 text-sm leading-6 text-stone-600">La ville et ses coordonnées servent à ajuster les suggestions à la lumière locale, jamais les repas déjà confirmés.</p>
           </div>
         </div>
-        <label className="field-label">Ville ou zone<input className="field mt-1" value={profile.location?.label ?? ''} onChange={(event) => update('location', { label: event.target.value, latitude: profile.location?.latitude ?? 44.4018, longitude: profile.location?.longitude ?? 4.1307, timeZone: profile.location?.timeZone ?? 'Europe/Paris' })} placeholder="Ex. Les Vans / Chambonas" /></label>
+        <label className="field-label">Ville ou zone<input className="field mt-1" value={profile.location?.label ?? ''} onChange={(event) => update('location', { label: event.target.value, latitude: profile.location?.latitude ?? 46.6, longitude: profile.location?.longitude ?? 2.4, timeZone: profile.location?.timeZone ?? 'Europe/Paris' })} placeholder="Ex. Lyon" /></label>
         <div className="grid grid-cols-2 gap-2">
-          <label className="field-label">Latitude<input className="field mt-1" type="number" inputMode="decimal" step="0.0001" value={profile.location?.latitude ?? 44.4018} onChange={(event) => update('location', { label: profile.location?.label ?? 'Ma ville', latitude: Number(event.target.value) || 0, longitude: profile.location?.longitude ?? 4.1307, timeZone: profile.location?.timeZone ?? 'Europe/Paris' })} /></label>
-          <label className="field-label">Longitude<input className="field mt-1" type="number" inputMode="decimal" step="0.0001" value={profile.location?.longitude ?? 4.1307} onChange={(event) => update('location', { label: profile.location?.label ?? 'Ma ville', latitude: profile.location?.latitude ?? 44.4018, longitude: Number(event.target.value) || 0, timeZone: profile.location?.timeZone ?? 'Europe/Paris' })} /></label>
+          <label className="field-label">Latitude<input className="field mt-1" type="number" inputMode="decimal" step="0.0001" value={profile.location?.latitude ?? 46.6} onChange={(event) => update('location', { label: profile.location?.label ?? 'Ma ville', latitude: Number(event.target.value) || 0, longitude: profile.location?.longitude ?? 2.4, timeZone: profile.location?.timeZone ?? 'Europe/Paris' })} /></label>
+          <label className="field-label">Longitude<input className="field mt-1" type="number" inputMode="decimal" step="0.0001" value={profile.location?.longitude ?? 2.4} onChange={(event) => update('location', { label: profile.location?.label ?? 'Ma ville', latitude: profile.location?.latitude ?? 46.6, longitude: Number(event.target.value) || 0, timeZone: profile.location?.timeZone ?? 'Europe/Paris' })} /></label>
         </div>
-        <label className="field-label">Fuseau horaire<input className="field mt-1" value={profile.location?.timeZone ?? 'Europe/Paris'} onChange={(event) => update('location', { label: profile.location?.label ?? 'Ma ville', latitude: profile.location?.latitude ?? 44.4018, longitude: profile.location?.longitude ?? 4.1307, timeZone: event.target.value })} /></label>
+        <label className="field-label">Fuseau horaire<input className="field mt-1" value={profile.location?.timeZone ?? 'Europe/Paris'} onChange={(event) => update('location', { label: profile.location?.label ?? 'Ma ville', latitude: profile.location?.latitude ?? 46.6, longitude: profile.location?.longitude ?? 2.4, timeZone: event.target.value })} /></label>
       </section>
 
       <section id="profil-preferences" className="app-panel scroll-mt-24 space-y-4 p-4">

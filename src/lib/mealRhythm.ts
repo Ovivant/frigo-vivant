@@ -20,7 +20,7 @@ const time = (value: number) => `${String(Math.floor(value / 60) % 24).padStart(
 const localDate = (date: string, value: string) => new Date(`${date}T${value}:00`);
 
 export const solarNudgeMinutes = (date: string, profile: UserProfile) => {
-  const location = profile.location ?? { latitude: 44.4018, longitude: 4.1307 };
+  const location = profile.location ?? { latitude: 46.6, longitude: 2.4 };
   const { sunset } = SunCalc.getTimes(new Date(`${date}T12:00:00`), location.latitude, location.longitude);
   const sunsetMinutes = sunset.getHours() * 60 + sunset.getMinutes();
   const referenceSunset = 19 * 60 + 30;

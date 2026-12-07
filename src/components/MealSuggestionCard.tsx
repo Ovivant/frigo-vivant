@@ -1,4 +1,5 @@
 import { ChefHat, HeartCrack, ListPlus } from 'lucide-react';
+import { isWarningCue } from '../lib/health';
 import type { MealSuggestion } from '../types';
 import { StatusPill } from './StatusPill';
 
@@ -19,7 +20,7 @@ export function MealSuggestionCard({ suggestion, onCook, onAddMissing, onDislike
         <p className="mt-1 text-sm font-semibold text-stone-600">{suggestion.prepTimeMinutes} min de préparation</p>
       </div>
       <div className="space-y-4 px-4 py-4">
-        <StatusPill cue={suggestion.healthCue} tone={suggestion.healthCue.startsWith('Attention') ? 'warning' : 'health'} />
+        <StatusPill cue={suggestion.healthCue} tone={isWarningCue(suggestion.healthCue) ? 'warning' : 'health'} />
 
         <div>
           <h4 className="text-sm font-black text-stone-800">Aliments utilisés</h4>
