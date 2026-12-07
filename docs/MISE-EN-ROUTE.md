@@ -61,11 +61,20 @@ Modèle conseillé : `anthropic/claude-haiku-5.5`. Il lit les images et sait uti
 
 **Ne crée jamais de variable `VITE_…` contenant une clé secrète.** Tout ce qui commence par `VITE_` est envoyé au téléphone de n'importe quel visiteur.
 
-## Étape 5 — Ton identifiant (après la première connexion)
+## Étape 5 — Ton compte et ton identifiant (après la première connexion)
 
-1. Une fois la nouvelle version déployée (étape 6), ouvre l'app → icône profil → **Compte** → « Recevoir un lien ». Ouvre ce lien sur le même appareil.
+1. Une fois la nouvelle version déployée (étape 6), ouvre l'app → icône profil → **Compte**. Entre ton e-mail. Si tu n'as pas encore de mot de passe, déplie « Pas de mot de passe ? Recevoir un lien par e-mail », ouvre le lien sur le même appareil, puis enregistre ton mot de passe (8 caractères minimum).
 2. Dans Supabase → **Authentication** → **Users**, copie l'**UID** de ta ligne. Ce n'est pas un secret : tu peux me le donner.
 3. Colle-le dans `AI_ALLOWED_USER_ID` sur Netlify, puis lance **Deploys → Trigger deploy**.
+
+## Étape 5 bis — Plusieurs appareils
+
+- La synchro se fait **élément par élément** : une modification faite sur un appareil ne remplace pas les autres éléments modifiés ailleurs. Elle se relance quand tu reviens sur l'app.
+- Si ce téléphone et le compte ont déjà chacun des données différentes, l'app ne choisit pas à ta place. Dans **Compte** :
+  - « Sauvegarder les données de cet appareil » : le compte prend ce téléphone ;
+  - « Restaurer la sauvegarde Supabase » : ce téléphone prend le compte.
+  Une copie de l'ancienne version reste sur l'appareil.
+- Mets à jour **tous** tes appareils (ouvre l'app une fois, en ligne) : une ancienne version ouverte ailleurs peut réécrire l'ancien format.
 
 ## Étape 6 — Déployer la nouvelle version
 

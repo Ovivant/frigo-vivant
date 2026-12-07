@@ -82,8 +82,8 @@ Ce qui existe déjà et fonctionne :
 | 1 — Accueil « prochain repas », à préparer d'avance, courses utiles | ✅ (`src/lib/nextMeal.ts`, tests) |
 | 2 — Mode cuisine mains libres, écran allumé, minuteurs, « combien de… » | ✅ en code, ⏳ à tester sur iPhone |
 | 3 — Sarah agit (stock, courses, repas), avec ou sans IA, bouton Annuler | ✅ (`sarahActions.ts`, fonction `sarah-agent`) |
-| 4 — Écrans chargés à la demande, cache hors ligne | ✅ partiel : Supabase et React restent dans le fichier principal |
-| 5 — Synchro par élément | ⏳ non commencée |
+| 4 — Écrans chargés à la demande, cache hors ligne | ✅ partiel : React, Supabase et icônes en fichiers séparés (`vite.config.ts`). Reste le catalogue de recettes (678 Ko, `src/data/recipeCatalog.json`), chargé au démarrage |
+| 5 — Synchro par élément | ✅ en code (`src/lib/itemSync.ts`, `src/lib/supabaseSync.ts`, tests de fusion). ⏳ à tester sur deux appareils réels |
 
 ## 6. Critères de passage en production
 

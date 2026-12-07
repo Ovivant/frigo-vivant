@@ -1,5 +1,5 @@
 import { BookOpen, CalendarDays, ChevronRight, Cloud, CookingPot, Download, ExternalLink, Info, LogIn, LogOut, MapPin, Plus, RefreshCw, Upload, Volume2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { StorageLocationManager } from '../components/StorageLocationManager';
 import { StoreManager } from '../components/StoreManager';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -40,10 +40,30 @@ interface ProfilePageProps {
   onSignInEmail: (email: string) => Promise<boolean>;
   onSignInPassword: (email: string, password: string) => Promise<boolean>;
   onSetPassword: (password: string) => Promise<boolean>;
+  onChangeEmail: (email: string) => Promise<boolean>;
   onSignOut: () => Promise<void>;
   onConnectCalendar: () => Promise<void>;
   onSyncCalendar: () => Promise<void>;
   calendarSyncStatus: string;
+}
+
+// Champ mot de passe avec un petit bouton « Voir » / « Masquer ».
+function PasswordField({ className = '', ...props }: ComponentProps<'input'>) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <input {...props} className={`field pr-16 ${className}`} type={visible ? 'text' : 'password'} />
+      <button
+        type="button"
+        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[6px] px-2 py-1 text-xs font-bold text-stone-600 hover:bg-stone-100"
+        aria-pressed={visible}
+        aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+        onClick={() => setVisible((value) => !value)}
+      >
+        {visible ? 'Masquer' : 'Voir'}
+      </button>
+    </div>
+  );
 }
 
 export function ProfilePage({
@@ -70,6 +90,7 @@ export function ProfilePage({
   onSignInEmail,
   onSignInPassword,
   onSetPassword,
+  onChangeEmail,
   onSignOut,
   onConnectCalendar,
   onSyncCalendar,
@@ -139,7 +160,7 @@ export function ProfilePage({
             ['profil-preferences', 'Préférences'],
             ['profil-stockage', 'Stockage'],
             ['profil-donnees', 'Données et sauvegarde'],
-            ['profil-google', 'Compte Google'],
+            ['profil-google', 'Compte et connexion'],
           ].map(([id, label]) => <a key={id} href={`#${id}`} className="flex min-h-11 items-center justify-between text-sm font-bold text-stone-700"><span>{label}</span><ChevronRight aria-hidden className="h-4 w-4 text-stone-400" /></a>)}
         </div>
       </nav>
@@ -593,46 +614,85 @@ export function ProfilePage({
         </div>
       </section>
 
-      <section id="profil-google" className="app-panel scroll-mt-24 space-y-4 p-4">
+      <section id="profil-google" className="app-panel scroll-mt-24 space-y-5 p-4">
         <div className="flex items-start gap-3">
           <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[8px] bg-plum-100 text-plum-400"><LogIn aria-hidden className="h-5 w-5" /></div>
           <div>
             <p className="text-sm font-bold text-plum-400">Compte</p>
-            <h3 className="text-lg font-black text-stone-950">Synchro, IA et Agenda</h3>
-            <p className="mt-1 text-sm leading-6 text-stone-600">Connecte-toi pour retrouver tes données sur tous tes appareils et activer Sarah, la voix et le ticket par IA.</p>
+            <h3 className="text-lg font-black text-stone-950">Connexion et synchro</h3>
+            <p className="mt-1 text-sm leading-6 text-stone-600">Ton compte retrouve tes données sur tous tes appareils et active Sarah, la voix et le ticket par IA. L’agenda Google est une option séparée, plus bas.</p>
           </div>
         </div>
-        {authEmail ? <p className="rounded-[8px] bg-leaf-50 px-3 py-2 text-sm font-semibold text-leaf-800">Connecté en tant que {authEmail}</p> : <p className="rounded-[8px] bg-oat-50 px-3 py-2 text-sm text-stone-700">Connecte-toi avec ton e-mail et ton mot de passe. Si tu n’as pas encore de mot de passe, reçois un lien une première fois : l’envoi d’e-mails est encore limité.</p>}
+
+        {authEmail ? <p className="rounded-[8px] bg-leaf-50 px-3 py-2 text-sm font-semibold text-leaf-800">Connecté en tant que {authEmail}</p> : null}
+
         {!authEmail ? (
           <>
-            <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); const email = data.get('email'); const password = data.get('password'); if (typeof email === 'string' && email.includes('@') && typeof password === 'string' && password) void onSignInPassword(email.trim(), password); }}>
-              <input className="field" name="email" type="email" autoComplete="username" inputMode="email" placeholder="ton@email.fr" aria-label="Adresse e-mail" required />
-              <input className="field" name="password" type="password" autoComplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" required />
-              <button type="submit" className="primary-button">Se connecter</button>
-            </form>
-            <details className="text-sm text-stone-600">
-              <summary className="cursor-pointer font-bold text-stone-700">Pas de mot de passe ? Recevoir un lien par e-mail</summary>
-              <form className="mt-2 flex gap-2" onSubmit={(event) => { event.preventDefault(); const email = new FormData(event.currentTarget).get('email'); if (typeof email === 'string' && email.includes('@')) void onSignInEmail(email.trim()); }}>
-                <input className="field min-w-0 flex-1" name="email" type="email" autoComplete="email" inputMode="email" placeholder="ton@email.fr" aria-label="Adresse e-mail pour recevoir un lien de connexion" required />
-                <button type="submit" className="secondary-button !px-4">Recevoir un lien</button>
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-stone-800">Se connecter par e-mail</p>
+              <p className="text-xs leading-5 text-stone-600">Ton e-mail et ton mot de passe. Pas encore de mot de passe ? Reçois un lien une fois, puis crée ton mot de passe une fois connecté.</p>
+              <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); const email = data.get('email'); const password = data.get('password'); if (typeof email === 'string' && email.includes('@') && typeof password === 'string' && password) void onSignInPassword(email.trim(), password); }}>
+                <input className="field" name="email" type="email" autoComplete="username" inputMode="email" placeholder="ton@email.fr" aria-label="Adresse e-mail" required />
+                <PasswordField name="password" autoComplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" required />
+                <button type="submit" className="primary-button">Se connecter</button>
               </form>
-            </details>
-            {googleEnabled ? <button type="button" className="secondary-button w-full" onClick={() => void onSignInGoogle()}><LogIn aria-hidden className="h-5 w-5" />Se connecter avec Google</button> : null}
+              <details className="text-sm text-stone-600">
+                <summary className="cursor-pointer font-bold text-stone-700">Pas de mot de passe ? Recevoir un lien par e-mail</summary>
+                <form className="mt-2 flex gap-2" onSubmit={(event) => { event.preventDefault(); const email = new FormData(event.currentTarget).get('email'); if (typeof email === 'string' && email.includes('@')) void onSignInEmail(email.trim()); }}>
+                  <input className="field min-w-0 flex-1" name="email" type="email" autoComplete="email" inputMode="email" placeholder="ton@email.fr" aria-label="Adresse e-mail pour recevoir un lien de connexion" required />
+                  <button type="submit" className="secondary-button !px-4">Recevoir un lien</button>
+                </form>
+              </details>
+            </div>
+
+            {googleEnabled ? (
+              <div className="space-y-2 border-t border-stone-200 pt-4">
+                <p className="text-sm font-bold text-stone-800">Se connecter avec Google</p>
+                <p className="text-xs leading-5 text-stone-600">Te connecte à ton compte sans mot de passe. Cela ne connecte pas ton agenda : c’est une autorisation séparée, dans « Agenda Google » une fois connecté.</p>
+                <button type="button" className="secondary-button w-full" onClick={() => void onSignInGoogle()}><LogIn aria-hidden className="h-5 w-5" />Se connecter avec Google</button>
+              </div>
+            ) : null}
+
             {/^(Lien|Connexion)/.test(remoteSyncStatus) ? <p role="status" className="text-sm font-semibold text-leaf-800">{remoteSyncStatus}</p> : null}
+            <p className="text-xs leading-5 text-stone-500">L’agenda Google se connecte une fois ton compte ouvert.</p>
           </>
-        ) : null}
-        <a className="secondary-button w-full" href="https://notebooklm.google.com/" target="_blank" rel="noreferrer"><BookOpen aria-hidden className="h-5 w-5" />Ouvrir Gemini Notebook<ExternalLink aria-hidden className="ml-auto h-4 w-4" /></a>
-        {authEmail ? <>
-          <form className="grid gap-2 rounded-[8px] border border-stone-200 p-3" onSubmit={(event) => { event.preventDefault(); const form = event.currentTarget; const password = new FormData(form).get('password'); if (typeof password === 'string' && password.length >= 8) void onSetPassword(password).then((ok) => { if (ok) form.reset(); }); }}>
-            <p className="text-sm font-bold text-stone-800">Mot de passe pour te connecter sans e-mail</p>
-            <input className="field" name="password" type="password" autoComplete="new-password" minLength={8} placeholder="Au moins 8 caractères" aria-label="Nouveau mot de passe" required />
-            <button type="submit" className="secondary-button w-full">Enregistrer le mot de passe</button>
-          </form>
-          <button type="button" className="secondary-button w-full" onClick={() => void onConnectCalendar()}><CalendarDays aria-hidden className="h-5 w-5" />{profile.calendar?.connectionState === 'connecté' ? 'Reconnecter Google Agenda' : 'Connecter Google Agenda'}</button>
-          <button type="button" className="secondary-button w-full" onClick={() => void onSyncCalendar()} disabled={profile.calendar?.connectionState !== 'connecté'}><RefreshCw aria-hidden className="h-5 w-5" />Synchroniser les événements Sarah</button>
-          <button type="button" className="text-sm font-bold text-stone-500 underline" onClick={() => void onSignOut()}><LogOut aria-hidden className="mr-1 inline h-4 w-4" />Se déconnecter</button>
-        </> : null}
+        ) : (
+          <>
+            <div className="space-y-2 border-t border-stone-200 pt-4">
+              <p className="text-sm font-bold text-stone-800">Mot de passe</p>
+              <p className="text-xs leading-5 text-stone-600">Pour te connecter avec ton e-mail, sans recevoir de lien. Au moins 8 caractères.</p>
+              <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); const form = event.currentTarget; const password = new FormData(form).get('password'); if (typeof password === 'string' && password.length >= 8) void onSetPassword(password).then((ok) => { if (ok) form.reset(); }); }}>
+                <PasswordField name="password" autoComplete="new-password" minLength={8} placeholder="Nouveau mot de passe" aria-label="Nouveau mot de passe" required />
+                <button type="submit" className="secondary-button w-full">Enregistrer le mot de passe</button>
+              </form>
+            </div>
+
+            <div className="space-y-2 border-t border-stone-200 pt-4">
+              <p className="text-sm font-bold text-stone-800">Adresse e-mail</p>
+              <p className="text-xs leading-5 text-stone-600">Ton identifiant de connexion. Un lien de confirmation part vers la nouvelle adresse : le changement ne prend effet qu’après ce clic.</p>
+              <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); const form = event.currentTarget; const email = new FormData(form).get('email'); if (typeof email === 'string' && email.includes('@')) void onChangeEmail(email.trim()).then((ok) => { if (ok) form.reset(); }); }}>
+                <input className="field" name="email" type="email" autoComplete="email" inputMode="email" placeholder="nouvel@email.fr" aria-label="Nouvelle adresse e-mail" required />
+                <button type="submit" className="secondary-button w-full">Changer l’adresse e-mail</button>
+              </form>
+            </div>
+
+            {/^Connexion/.test(remoteSyncStatus) ? <p role="status" className="text-sm font-semibold text-leaf-800">{remoteSyncStatus}</p> : null}
+
+            <div className="space-y-2 border-t border-stone-200 pt-4">
+              <p className="text-sm font-bold text-stone-800">Agenda Google</p>
+              <p className="text-xs leading-5 text-stone-600">Optionnel. Autorise l’accès à ton agenda pour que Sarah y place tes repas et tes courses. Tu n’as pas besoin de te connecter avec Google pour cela.</p>
+              <button type="button" className="secondary-button w-full" onClick={() => void onConnectCalendar()}><CalendarDays aria-hidden className="h-5 w-5" />{profile.calendar?.connectionState === 'connecté' ? 'Reconnecter Google Agenda' : 'Connecter Google Agenda'}</button>
+              <button type="button" className="secondary-button w-full" onClick={() => void onSyncCalendar()} disabled={profile.calendar?.connectionState !== 'connecté'}><RefreshCw aria-hidden className="h-5 w-5" />Synchroniser les événements Sarah</button>
+            </div>
+
+            <div className="border-t border-stone-200 pt-4">
+              <button type="button" className="text-sm font-bold text-stone-500 underline" onClick={() => void onSignOut()}><LogOut aria-hidden className="mr-1 inline h-4 w-4" />Se déconnecter</button>
+            </div>
+          </>
+        )}
+
         <p className="text-xs font-semibold text-stone-500" aria-live="polite">{calendarSyncStatus}</p>
+        <a className="text-sm font-bold text-stone-600 underline" href="https://notebooklm.google.com/" target="_blank" rel="noreferrer">Ouvrir Gemini Notebook<ExternalLink aria-hidden className="ml-1 inline h-3.5 w-3.5" /></a>
       </section>
     </>
   );
