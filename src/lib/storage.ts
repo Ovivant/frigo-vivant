@@ -7,12 +7,13 @@ const SESSION_FALLBACK_KEY = 'frigo-vivant:v1:session';
 
 const normalizeAppData = (parsed: Partial<AppData>): AppData => {
   const defaults = createDefaultData();
-  const parsedStores = parsed.stores ?? [];
-  const storesById = new Map([...defaults.stores, ...parsedStores].map((store) => [store.id, store]));
 
   return {
     ...defaults,
     ...parsed,
+    // Des données déjà enregistrées sans ce champ viennent d'une version antérieure :
+    // la personne utilise déjà l'app, on ne lui remontre pas l'écran d'accueil.
+    onboardingCompleted: parsed.onboardingCompleted ?? true,
     profile: { ...defaults.profile, ...parsed.profile },
     storageLocations: parsed.storageLocations?.length ? parsed.storageLocations : defaults.storageLocations,
     foods: parsed.foods ?? defaults.foods,
@@ -20,7 +21,7 @@ const normalizeAppData = (parsed: Partial<AppData>): AppData => {
     mealSuggestions: parsed.mealSuggestions ?? [],
     mealPlan: parsed.mealPlan ?? [],
     consumptionHistory: parsed.consumptionHistory ?? [],
-    stores: Array.from(storesById.values()),
+    stores: parsed.stores ?? defaults.stores,
     storePriceRecords: parsed.storePriceRecords ?? [],
     updatedAt: parsed.updatedAt ?? defaults.updatedAt,
   };
