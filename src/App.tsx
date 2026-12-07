@@ -22,10 +22,10 @@ import { generateMealSuggestions } from './lib/meals';
 import { schedulePlanItem } from './lib/mealRhythm';
 import { recipeSuggestionFromPlan, rebuildRecipeShopping } from './lib/recipePlanning';
 import { exportAppData, hasLocalAppData, latestRecoverySnapshot, loadAppData, parseImportedAppData, persistAppData, preserveRecoverySnapshot, saveAppData } from './lib/storage';
-import { loadRemoteAppData, saveRemoteAppData } from './lib/supabaseSync';
-import { decideSync, readSyncBaseline, writeSyncBaseline } from './lib/syncDecision';
+import { fetchRemoteSnapshot, pullEverything, pushEverything, readCloudState, syncAppData, writeCloudState } from './lib/supabaseSync';
+import { readSyncBaseline } from './lib/syncDecision';
 import { beginGoogleCalendarConnection, getGoogleCalendarAvailability, reconcileGoogleCalendar, syncGoogleCalendar } from './lib/googleCalendar';
-import { getCurrentSession, getSupabaseClient, isSupabaseConfigured, setAccountPassword, signInWithEmailLink, signInWithGoogle, signInWithPassword, signOut } from './lib/supabaseClient';
+import { getCurrentSession, getSupabaseClient, isSupabaseConfigured, setAccountEmail, setAccountPassword, signInWithEmailLink, signInWithGoogle, signInWithPassword, signOut } from './lib/supabaseClient';
 import { matchStoreFromText, parseTicketText, type ParsedTicketItem } from './lib/ticketParser';
 import type {
   AppData,
@@ -74,10 +74,34 @@ function App() {
   const hadLocalData = useRef(hasLocalAppData());
   const [remoteSyncReady, setRemoteSyncReady] = useState(false);
   const [remoteSyncStatus, setRemoteSyncStatus] = useState('Supabase : initialisation');
-  const lastSyncedRevisionRef = useRef<string | null>(null);
-  const remoteRevisionRef = useRef<string | null>(null);
   const syncAllowedRef = useRef(false);
   const syncQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Synchro par élément : fusion avec la dernière synchro, puis envoi des seuls éléments modifiés.
+  // Les modifications faites pendant la synchro ne sont jamais écrasées : elle recommence.
+  const runCloudSync = (userId: string) => {
+    const job = async () => {
+      if (!syncAllowedRef.current) return;
+      const snapshotData = dataRef.current;
+      setRemoteSyncStatus('Supabase : synchronisation...');
+      const result = await syncAppData(snapshotData, userId);
+      if (dataRef.current !== snapshotData) {
+        setRemoteSyncStatus('Supabase : nouvelle synchro en cours...');
+        return;
+      }
+      if (result.changed) {
+        dataRef.current = result.data;
+        setData(persistAppData(result.data));
+      }
+      writeCloudState(result.state);
+      hadLocalData.current = true;
+      setRemoteSyncStatus(result.pushed || result.removed ? 'Supabase : sauvegardé' : 'Supabase : prêt');
+    };
+    syncQueueRef.current = syncQueueRef.current
+      .then(job)
+      .catch(() => { setRemoteSyncStatus('Supabase : synchro impossible pour l’instant ; elle reprendra à la prochaine modification.'); });
+    return syncQueueRef.current;
+  };
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [cookingSuggestion, setCookingSuggestion] = useState<MealSuggestion | null>(null);
@@ -107,26 +131,31 @@ function App() {
         setRemoteSyncReady(true);
         return;
       }
-      const remoteData = await loadRemoteAppData(session.user.id);
+      const remote = await fetchRemoteSnapshot(session.user.id);
       if (cancelled) return;
-      const current = dataRef.current;
-      const decision = decideSync(current.updatedAt, remoteData?.updatedAt ?? null, hadLocalData.current, session.user.id, readSyncBaseline());
-      remoteRevisionRef.current = remoteData?.updatedAt ?? null;
-      if (decision === 'conflict') {
-        syncAllowedRef.current = false;
-        setRemoteSyncStatus('Supabase : conflit entre les données locales et distantes. Exporte tes données avant toute restauration.');
-      } else if (decision === 'load' && remoteData) {
+      const cloud = readCloudState();
+      const legacy = readSyncBaseline();
+      const known = cloud?.userId === session.user.id || legacy?.userId === session.user.id;
+      if (known || !remote.hasRows) {
+        // Compte déjà relié à cet appareil, ou compte encore vide : fusion normale.
         syncAllowedRef.current = true;
-        dataRef.current = remoteData;
-        setData(persistAppData(remoteData));
+        setRemoteSyncReady(true);
+        await runCloudSync(session.user.id);
+        return;
+      }
+      if (!hadLocalData.current) {
+        // Nouvel appareil : le compte remplit l'app.
+        const loaded = pullEverything(remote, session.user.id);
+        syncAllowedRef.current = true;
+        dataRef.current = loaded.data;
+        setData(persistAppData(loaded.data));
+        writeCloudState(loaded.state);
         hadLocalData.current = true;
-        lastSyncedRevisionRef.current = remoteData.updatedAt;
-        writeSyncBaseline({ userId: session.user.id, localRevision: remoteData.updatedAt, remoteRevision: remoteData.updatedAt });
-        setRemoteSyncStatus('Supabase : données distantes chargées');
+        setRemoteSyncStatus('Supabase : données du compte chargées');
       } else {
-        syncAllowedRef.current = true;
-        lastSyncedRevisionRef.current = decision === 'unchanged' ? current.updatedAt : null;
-        setRemoteSyncStatus('Supabase : prêt');
+        // Deux copies indépendantes : on ne choisit pas à leur place.
+        syncAllowedRef.current = false;
+        setRemoteSyncStatus('Supabase : données de ce téléphone et du compte différentes. Dans Compte, choisis « Sauvegarder les données de cet appareil » ou « Restaurer la sauvegarde Supabase ».');
       }
       setRemoteSyncReady(true);
     };
@@ -151,25 +180,19 @@ function App() {
 
   useEffect(() => {
     if (!remoteSyncReady || !authUserId || !isSupabaseConfigured() || !syncAllowedRef.current) return undefined;
-    const revision = data.updatedAt;
-
-    const timeout = window.setTimeout(() => {
-      if (lastSyncedRevisionRef.current === revision) return;
-      setRemoteSyncStatus('Supabase : synchronisation...');
-      syncQueueRef.current = syncQueueRef.current.then(async () => {
-        if (!syncAllowedRef.current || lastSyncedRevisionRef.current === revision) return;
-        const result = await saveRemoteAppData(data, remoteRevisionRef.current, authUserId);
-        if (!result.ok || !result.revision) { syncAllowedRef.current = false; setRemoteSyncStatus('Supabase : conflit détecté. Tes données locales sont conservées ; exporte-les avant restauration.'); return; }
-        remoteRevisionRef.current = result.revision;
-        lastSyncedRevisionRef.current = revision;
-        hadLocalData.current = true;
-        writeSyncBaseline({ userId: authUserId, localRevision: revision, remoteRevision: result.revision });
-        setRemoteSyncStatus('Supabase : sauvegardé');
-      }).catch(() => { syncAllowedRef.current = false; setRemoteSyncStatus('Supabase : sauvegarde impossible ; données locales conservées.'); });
-    }, 900);
-
+    const timeout = window.setTimeout(() => { void runCloudSync(authUserId); }, 1200);
     return () => window.clearTimeout(timeout);
   }, [data, remoteSyncReady, authUserId]);
+
+  // Quand l'app revient au premier plan (autre appareil modifié entre-temps), on récupère ses changements.
+  useEffect(() => {
+    const resume = () => {
+      if (document.visibilityState !== 'visible' || !authUserId || !syncAllowedRef.current) return;
+      void runCloudSync(authUserId);
+    };
+    document.addEventListener('visibilitychange', resume);
+    return () => document.removeEventListener('visibilitychange', resume);
+  }, [authUserId]);
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -1144,75 +1167,51 @@ function App() {
   };
 
   const syncNow = async () => {
-    setRemoteSyncStatus('Supabase : synchronisation...');
     try {
-      await syncQueueRef.current;
       const session = await getCurrentSession();
-      if (!session) { setRemoteSyncStatus('Supabase : connexion Google requise'); return; }
-      const remote = await loadRemoteAppData(session.user.id);
-      const current = dataRef.current;
-      const decision = decideSync(current.updatedAt, remote?.updatedAt ?? null, hadLocalData.current, session.user.id, readSyncBaseline());
-      remoteRevisionRef.current = remote?.updatedAt ?? null;
-      if (decision === 'conflict') { syncAllowedRef.current = false; setRemoteSyncStatus('Supabase : conflit entre les données locales et distantes. Exporte tes données avant toute restauration.'); return; }
-      if (decision === 'load' && remote) {
-        dataRef.current = remote;
-        setData(persistAppData(remote));
-        hadLocalData.current = true;
-        lastSyncedRevisionRef.current = remote.updatedAt;
-        writeSyncBaseline({ userId: session.user.id, localRevision: remote.updatedAt, remoteRevision: remote.updatedAt });
-      } else if (decision === 'create' || decision === 'upload') {
-        const result = await saveRemoteAppData(current, remoteRevisionRef.current, session.user.id);
-        if (!result.ok || !result.revision) { syncAllowedRef.current = false; setRemoteSyncStatus('Supabase : conflit détecté. Tes données locales sont conservées.'); return; }
-        remoteRevisionRef.current = result.revision;
-        lastSyncedRevisionRef.current = current.updatedAt;
-        hadLocalData.current = true;
-        writeSyncBaseline({ userId: session.user.id, localRevision: current.updatedAt, remoteRevision: result.revision });
-      }
+      if (!session) { setRemoteSyncStatus('Supabase : connexion requise'); return; }
       syncAllowedRef.current = true;
-      setRemoteSyncStatus('Supabase : sauvegardé');
-    } catch { syncAllowedRef.current = false; setRemoteSyncStatus('Supabase : synchronisation impossible ; données locales conservées.'); }
+      await runCloudSync(session.user.id);
+    } catch { setRemoteSyncStatus('Supabase : synchronisation impossible ; données locales conservées.'); }
   };
 
+  // « Charger le compte » : la version distante remplace celle de ce téléphone (copie locale gardée).
   const restoreRemote = async () => {
     syncAllowedRef.current = false;
-    setRemoteSyncStatus('Supabase : lecture de la sauvegarde...');
+    setRemoteSyncStatus('Supabase : lecture du compte...');
     try {
       await syncQueueRef.current;
       const session = await getCurrentSession();
-      if (!session) { setRemoteSyncStatus('Supabase : connexion Google requise'); return; }
-      const remote = await loadRemoteAppData(session.user.id);
-      if (!remote) { setRemoteSyncStatus('Supabase : aucune sauvegarde distante à restaurer.'); return; }
-      if (!preserveRecoverySnapshot(dataRef.current)) { setRemoteSyncStatus('Supabase : restauration annulée, impossible de protéger une copie locale. Exporte tes données et libère de l’espace.'); return; }
-      dataRef.current = remote;
-      setData(persistAppData(remote));
-      remoteRevisionRef.current = remote.updatedAt;
-      lastSyncedRevisionRef.current = remote.updatedAt;
+      if (!session) { setRemoteSyncStatus('Supabase : connexion requise'); return; }
+      const remote = await fetchRemoteSnapshot(session.user.id);
+      if (!remote.hasRows) { setRemoteSyncStatus('Supabase : aucune donnée distante à charger.'); return; }
+      if (!preserveRecoverySnapshot(dataRef.current)) { setRemoteSyncStatus('Supabase : chargement annulé, impossible de protéger une copie locale. Exporte tes données et libère de l’espace.'); return; }
+      const loaded = pullEverything(remote, session.user.id);
+      dataRef.current = loaded.data;
+      setData(persistAppData(loaded.data));
+      writeCloudState(loaded.state);
       hadLocalData.current = true;
-      writeSyncBaseline({ userId: session.user.id, localRevision: remote.updatedAt, remoteRevision: remote.updatedAt });
       syncAllowedRef.current = true;
-      setRemoteSyncStatus('Supabase : sauvegarde restaurée ; copie locale précédente conservée.');
-    } catch { setRemoteSyncStatus('Supabase : restauration impossible ; données locales conservées.'); }
+      setRemoteSyncStatus('Supabase : compte chargé ; copie locale précédente conservée.');
+    } catch { setRemoteSyncStatus('Supabase : chargement impossible ; données locales conservées.'); }
   };
 
+  // « Envoyer ce téléphone » : le compte prend exactement l'état de cet appareil (version distante gardée).
   const keepLocal = async () => {
     syncAllowedRef.current = false;
-    setRemoteSyncStatus('Supabase : vérification avant sauvegarde...');
+    setRemoteSyncStatus('Supabase : envoi de ce téléphone...');
     try {
       await syncQueueRef.current;
       const session = await getCurrentSession();
-      if (!session) { setRemoteSyncStatus('Supabase : connexion Google requise'); return; }
-      const remote = await loadRemoteAppData(session.user.id);
-      if (remote && !preserveRecoverySnapshot(remote)) { setRemoteSyncStatus('Supabase : sauvegarde annulée, impossible de conserver la version distante sur cet appareil.'); return; }
-      const current = dataRef.current;
-      const result = await saveRemoteAppData(current, remote?.updatedAt ?? null, session.user.id);
-      if (!result.ok || !result.revision) { setRemoteSyncStatus('Supabase : les données distantes ont changé. Vérifie-les avant de réessayer.'); return; }
-      remoteRevisionRef.current = result.revision;
-      lastSyncedRevisionRef.current = current.updatedAt;
+      if (!session) { setRemoteSyncStatus('Supabase : connexion requise'); return; }
+      const remote = await fetchRemoteSnapshot(session.user.id);
+      if (remote.hasRows && !preserveRecoverySnapshot(pullEverything(remote, session.user.id).data)) { setRemoteSyncStatus('Supabase : envoi annulé, impossible de conserver la version distante sur cet appareil.'); return; }
+      const state = await pushEverything(dataRef.current, session.user.id, remote);
+      writeCloudState(state);
       hadLocalData.current = true;
-      writeSyncBaseline({ userId: session.user.id, localRevision: current.updatedAt, remoteRevision: result.revision });
       syncAllowedRef.current = true;
-      setRemoteSyncStatus('Supabase : données de cet appareil sauvegardées ; ancienne version distante conservée localement.');
-    } catch { setRemoteSyncStatus('Supabase : sauvegarde impossible ; les données sont conservées.'); }
+      setRemoteSyncStatus('Supabase : données de ce téléphone envoyées ; ancienne version distante conservée localement.');
+    } catch { setRemoteSyncStatus('Supabase : envoi impossible ; les données sont conservées.'); }
   };
 
   const connectGoogle = async () => {
@@ -1252,6 +1251,17 @@ function App() {
       return true;
     } catch (error) {
       setRemoteSyncStatus(error instanceof Error ? `Connexion : ${error.message}` : 'Connexion : mot de passe non enregistré.');
+      return false;
+    }
+  };
+
+  const saveEmail = async (email: string) => {
+    try {
+      await setAccountEmail(email);
+      setRemoteSyncStatus(`Connexion : un lien de confirmation a été envoyé à ${email}. Ouvre-le pour valider le changement.`);
+      return true;
+    } catch (error) {
+      setRemoteSyncStatus(error instanceof Error ? `Connexion : ${error.message}` : 'Connexion : adresse e-mail non modifiée.');
       return false;
     }
   };
@@ -1479,6 +1489,7 @@ function App() {
             onSignInEmail={connectWithEmail}
             onSignInPassword={connectWithPassword}
             onSetPassword={savePassword}
+            onChangeEmail={saveEmail}
             onSignOut={disconnectGoogle}
             onConnectCalendar={connectCalendar}
             onSyncCalendar={syncCalendar}

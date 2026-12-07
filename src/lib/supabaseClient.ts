@@ -71,6 +71,14 @@ export const setAccountPassword = async (password: string) => {
   if (error) throw error;
 };
 
+/** Changement d'adresse : Supabase envoie un lien de confirmation à la nouvelle adresse, le changement ne prend effet qu'après ce clic. */
+export const setAccountEmail = async (email: string) => {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase n’est pas encore configuré pour ce déploiement.');
+  const { error } = await supabase.auth.updateUser({ email }, { emailRedirectTo: `${window.location.origin}${window.location.pathname}` });
+  if (error) throw error;
+};
+
 export const signOut = async () => {
   const supabase = getSupabaseClient();
   if (!supabase) return;
