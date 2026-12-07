@@ -77,7 +77,7 @@ Ce qui existe déjà et fonctionne :
 
 | Phase | État |
 |---|---|
-| 0 — Code versionné | ✅ commité sur la branche `claude/frigo-vivant-production-d6e95b` (pas encore poussé) |
+| 0 — Code versionné | ✅ poussé sur GitHub le 07/12/2026 (branche `claude/project-thread-dypfu2`, reprise de `claude/frigo-vivant-production-d6e95b` et du travail non commité du 05/12) |
 | 0 — Faille Supabase, clés Netlify | ⏳ à faire de ton côté : voir `docs/MISE-EN-ROUTE.md` |
 | 1 — Accueil « prochain repas », à préparer d'avance, courses utiles | ✅ (`src/lib/nextMeal.ts`, tests) |
 | 2 — Mode cuisine mains libres, écran allumé, minuteurs, « combien de… » | ✅ en code, ⏳ à tester sur iPhone |
@@ -87,7 +87,7 @@ Ce qui existe déjà et fonctionne :
 
 ## 6. Critères de passage en production
 
-- [ ] P0 réglés : commit fait, faille fermée et vérifiée, IA répondant en ligne
+- [ ] P0 réglés : commit fait et poussé ✅, faille fermée et vérifiée, IA répondant en ligne
 - [ ] Sur iPhone : ouvrir l'app → savoir quoi manger en moins de 5 secondes, sans clic
 - [ ] Une recette complète cuisinée à la voix sans toucher l'écran
 - [ ] Une phrase vocale « j'ai acheté 2 poireaux et du comté » met le stock à jour
