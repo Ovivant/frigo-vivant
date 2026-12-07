@@ -6,7 +6,7 @@ import { GoogleAgenda } from '../components/GoogleAgenda';
 import { MealSuggestionCard } from '../components/MealSuggestionCard';
 import { Toast } from '../components/Toast';
 import { newId } from '../lib/format';
-import { isRecipeReady, recipeDiet } from '../lib/health';
+import { describeProfileFilters, isRecipeReady, recipeDiet } from '../lib/health';
 import { getGoogleCalendarAvailability } from '../lib/googleCalendar';
 import { daysFromToday, describeMealDate, mealDateState, nextFreeMealDate, type BusySlot } from '../lib/mealReschedule';
 import type { BookRecipe, ImportedRecipe, MealPlanItem, MealSlotId, MealSuggestion, PreferenceMemory, RecipeBookSource, UserProfile } from '../types';
@@ -350,6 +350,7 @@ export function MealsPage({
         <div>
           <p className="text-sm font-bold text-leaf-700">Idées express</p>
           <h3 className="text-xl font-black text-stone-950">Que peux-tu cuisiner maintenant ?</h3>
+          <p className="mt-2 text-sm leading-6 text-stone-600">{describeProfileFilters(profile)}</p>
         </div>
         <button type="button" className="primary-button mt-4 w-full" onClick={onGenerate}>
           {suggestions.length ? <RefreshCcw aria-hidden className="h-5 w-5" /> : <Wand2 aria-hidden className="h-5 w-5" />}

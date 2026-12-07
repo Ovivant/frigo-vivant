@@ -593,7 +593,7 @@ export function ShoppingPage({
               setInvoiceWarning('');
               parseTicket(event.target.value);
             }}
-            placeholder={'Texte détecté, corrigé ou collé\nEx. endives bio 0,350kg frigo DDM 6j bio MagasinA prix 2,07 prixkg 5,90'}
+            placeholder={'Texte détecté, corrigé ou collé\nEx. endives bio 0,350kg frigo DDM 6j bio marché prix 2,07 prixkg 5,90'}
           />
 
           {documentMode === 'facture' ? (

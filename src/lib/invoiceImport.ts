@@ -40,7 +40,6 @@ const storeWebsites: StoreWebsiteConfig[] = [
 const detectStoreFromText = (text: string, fallbackStore = '') => {
   const match = storeWebsites.find((store) => store.storePattern.test(text));
   if (match) return match.storeName;
-  if (/magasina|magasin a|aux fermes/i.test(text)) return 'Magasin A';
   return fallbackStore;
 };
 

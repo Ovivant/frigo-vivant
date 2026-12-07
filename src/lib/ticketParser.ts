@@ -37,6 +37,18 @@ const inferStorage = (value: string, category: FoodCategory) => {
   return 'frigo';
 };
 
+/** Enseignes courantes reconnues sur un ticket, en plus des magasins enregistrés par la personne. */
+const COMMON_STORES: Array<[RegExp, string]> = [
+  [/biocoop/i, 'Biocoop'],
+  [/super\s*u\b/i, 'Super U'],
+  [/lidl/i, 'Lidl'],
+  [/carrefour/i, 'Carrefour'],
+  [/leclerc/i, 'Leclerc'],
+  [/intermarch[ée]/i, 'Intermarché'],
+  [/auchan/i, 'Auchan'],
+  [/march[ée]/i, 'Marché'],
+];
+
 /** Match store by aliases or known keywords, return { store, storeId } */
 export const matchStoreFromText = (text: string, stores: GroceryStore[], fallbackName = ''): { store: string; storeId?: string } => {
   const upper = text.toUpperCase();
@@ -47,21 +59,26 @@ export const matchStoreFromText = (text: string, stores: GroceryStore[], fallbac
     if (upper.includes(s.shortName.toUpperCase())) return { store: s.shortName, storeId: s.id };
     if (upper.includes(s.name.toUpperCase())) return { store: s.shortName, storeId: s.id };
   }
-  // Legacy keyword fallback
-  if (/magasina/i.test(text)) return { store: 'Magasin A' };
-  if (/magasinb|biocoop/i.test(text)) return { store: 'Biocoop' };
-  if (/super\s*u/i.test(text)) return { store: 'Super U' };
-  if (/lidl/i.test(text)) return { store: 'Lidl' };
-  if (/march[ée]/i.test(text)) return { store: 'Marché' };
-  if (/fourche/i.test(text)) return { store: 'La Fourche' };
+  // Enseignes courantes, en plus des magasins de la personne
+  for (const [pattern, name] of COMMON_STORES) if (pattern.test(text)) return { store: name };
   return { store: fallbackName };
 };
 
 /** All store/price keywords to strip from product name */
-const storeKeywords = /\b(aux\s+fermes\s+des\s+)?magasina\b|\bmagasinb\b|\bbiocoop\b|\bsuper\s*u\b|\blidl\b|\bmarché\b|\bmarche\b|\bfourche\b|\bla\s+fourche\b/gi;
+export const storeKeywords = /\bbiocoop\b|\bsuper\s*u\b|\blidl\b|\bcarrefour\b|\bleclerc\b|\bintermarch[ée]\b|\bauchan\b|\bmarché\b|\bmarche\b/gi;
 
-const cleanProductName = (line: string) =>
-  line
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Retire du texte les noms et alias des magasins enregistrés par la personne. */
+export const stripStoreNames = (text: string, stores: GroceryStore[] = []) =>
+  stores
+    .flatMap((store) => [store.name, store.shortName, ...(store.aliases ?? [])])
+    .filter((name) => name && name.trim().length > 1)
+    .sort((a, b) => b.length - a.length)
+    .reduce((value, name) => value.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name.trim())}(?![\\p{L}\\p{N}])`, 'giu'), ''), text);
+
+const cleanProductName = (line: string, stores: GroceryStore[] = []) =>
+  stripStoreNames(line, stores)
     // dates
     .replace(/\d{4}-\d{2}-\d{2}/g, '')
     .replace(/\b(?:DLC|DDM)\s*\d+\s*j\b/gi, '')
@@ -80,10 +97,10 @@ const cleanProductName = (line: string) =>
 
 const receiptMetadata = /^(?:total|sous[- ]?total|montant|tva|paiement|r[èe]glement|carte|cb\b|visa|mastercard|esp[èe]ces|rendu|ticket|facture|date|heure|merci|remise|fid[ée]lit[ée]|[ée]conomie|autorisation|terminal|caiss(?:ier|e)|articles?|num[ée]ro|nombre\s+de\s+lignes|n[°o]|code|qt[eé]|tare)\b/i;
 
-const isLikelyProductLine = (line: string) => {
+const isLikelyProductLine = (line: string, stores: GroceryStore[] = []) => {
   if (line.length < 3 || receiptMetadata.test(line)) return false;
 
-  const candidate = cleanProductName(line);
+  const candidate = cleanProductName(line, stores);
   if (!/[a-zà-ÿ]{2,}/i.test(candidate)) return false;
 
   // A standalone shop name or date is useful context, not an inventory item.
@@ -132,7 +149,7 @@ export const parseTicketText = (rawText: string, fallbackStore = '', stores: Gro
   parseStructuredReceipt(rawText, fallbackStore, stores) ?? rawText
     .split('\n')
     .map((line) => line.trim())
-    .filter(isLikelyProductLine)
+    .filter((line) => isLikelyProductLine(line, stores))
     .map((line, index) => {
       const date = line.match(/\d{4}-\d{2}-\d{2}/)?.[0];
       const relativeDateDays = Number(line.match(/\b(?:DLC|DDM)\s*(\d+)\s*j\b/i)?.[1]);
@@ -164,7 +181,7 @@ export const parseTicketText = (rawText: string, fallbackStore = '', stores: Gro
       return {
         id: `ticket-${Date.now()}-${index}`,
         rawLine: line,
-        name: cleanProductName(line) || line,
+        name: cleanProductName(line, stores) || line,
         category,
         quantity,
         unit,

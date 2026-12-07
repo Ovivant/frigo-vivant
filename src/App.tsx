@@ -3,7 +3,8 @@ import { Layout } from './components/Layout';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { CookingSession, type CookingConsumption } from './components/CookingSession';
 import { HomePage } from './pages/HomePage';
-import { createDefaultData } from './data/defaultData';
+import { OnboardingPage, type OnboardingAnswers } from './pages/OnboardingPage';
+import { createDefaultData, withStoresFor } from './data/defaultData';
 import { updateMemoryFromMeal } from './lib/behavior';
 import { daysUntil, isoInDays } from './lib/date';
 import { defaultExpirationDaysFor, inferFoodCategory } from './lib/foodExpiration';
@@ -26,7 +27,7 @@ import { fetchRemoteSnapshot, pullEverything, pushEverything, readCloudState, sy
 import { readSyncBaseline } from './lib/syncDecision';
 import { beginGoogleCalendarConnection, getGoogleCalendarAvailability, reconcileGoogleCalendar, syncGoogleCalendar } from './lib/googleCalendar';
 import { getCurrentSession, getSupabaseClient, isSupabaseConfigured, setAccountEmail, setAccountPassword, signInWithEmailLink, signInWithGoogle, signInWithPassword, signOut } from './lib/supabaseClient';
-import { matchStoreFromText, parseTicketText, type ParsedTicketItem } from './lib/ticketParser';
+import { matchStoreFromText, parseTicketText, storeKeywords, stripStoreNames, type ParsedTicketItem } from './lib/ticketParser';
 import type {
   AppData,
   AppView,
@@ -391,14 +392,11 @@ function App() {
     const parsedQty = kgMatch ? Number(kgMatch[1].replace(',', '.')) : undefined;
 
     // Clean name: remove store keywords, price patterns, quantities
-    const cleanedName = rawName
+    const cleanedName = stripStoreNames(rawName, data.stores)
       .replace(/\bprix(?:kg|litre|l)?\s+\d+(?:[,.]\d+)?\b/gi, '')
       .replace(/\d+(?:[,.]\d+)?\s*€(?:\s*\/\s*(?:kg|l|litre))?\b/gi, '')
       .replace(/\b\d+(?:[,.]\d+)?\s*(?:kg|g|l|ml)\b/gi, '')
-      .replace(/\b(?:aux\s+fermes\s+des\s+)?magasina\b/gi, '')
-      .replace(/\bmagasinb\b|\bbiocoop\b/gi, '')
-      .replace(/\bsuper\s*u\b|\blidl\b|\bfourche\b|\bla\s+fourche\b/gi, '')
-      .replace(/\bmarché\b|\bmarche\b/gi, '')
+      .replace(storeKeywords, '')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -1141,6 +1139,7 @@ function App() {
     updateData((current) => ({
       ...current,
       profile,
+      stores: withStoresFor(current.stores, profile.favoriteStores),
       shoppingItems: rebuildRecipeShopping(current.shoppingItems, current.mealPlan, current.importedRecipes, current.foods, profile),
     }));
   };
@@ -1151,9 +1150,26 @@ function App() {
     setActiveView(view);
   };
 
+  const completeOnboarding = (answers: OnboardingAnswers) => {
+    updateData((current) => ({
+      ...current,
+      onboardingCompleted: true,
+      profile: {
+        ...current.profile,
+        name: answers.name,
+        forbiddenFoods: answers.forbiddenFoods,
+        allergies: answers.allergies,
+        favoriteStores: answers.favoriteStores,
+        preferences: answers.preferences,
+      },
+      stores: withStoresFor(current.stores, answers.favoriteStores),
+    }));
+    setActiveView('home');
+  };
+
   const importData = async (file: File) => {
     const imported = await parseImportedAppData(file);
-    const next = saveAppData(imported);
+    const next = saveAppData({ ...imported, onboardingCompleted: true });
     hadLocalData.current = true;
     dataRef.current = next;
     setData(next);
@@ -1348,6 +1364,10 @@ function App() {
     if (nextData.profile.calendar?.connectionState === 'connecté') await syncCalendar(nextData);
     setIsPublishingMonth(false);
   };
+
+  if (!data.onboardingCompleted) {
+    return <OnboardingPage onComplete={completeOnboarding} onImport={importData} />;
+  }
 
   return (
     <>

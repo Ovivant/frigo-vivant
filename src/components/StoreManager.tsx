@@ -126,7 +126,7 @@ export function StoreManager({ stores, onSaveStore, onDeleteStore }: StoreManage
                 </label>
                 <label className="field-label">
                   Aliases pour reconnaissance ticket
-                  <input className="field mt-1" value={aliasesText} onChange={(e) => setAliasesText(e.target.value)} placeholder="Ex. MAGASIN A, Magasin A" />
+                  <input className="field mt-1" value={aliasesText} onChange={(e) => setAliasesText(e.target.value)} placeholder="Ex. SUPER U, Super U Centre" />
                   <span className="text-xs text-stone-500">Séparés par des virgules</span>
                 </label>
                 <label className="field-label">
