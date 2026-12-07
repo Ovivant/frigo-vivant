@@ -1,12 +1,12 @@
-import { Home, PackageSearch, ShoppingBasket, UserRound, Utensils } from 'lucide-react';
+import { BookOpen, CalendarDays, Home, PackageSearch, ShoppingBasket } from 'lucide-react';
 import type { AppView } from '../types';
 
 const navItems: Array<{ id: AppView; label: string; Icon: typeof Home }> = [
-  { id: 'home', label: 'Accueil', Icon: Home },
-  { id: 'inventory', label: 'Inventaire', Icon: PackageSearch },
-  { id: 'meals', label: 'Repas', Icon: Utensils },
+  { id: 'home', label: 'Sarah', Icon: Home },
+  { id: 'meals', label: 'Agenda', Icon: CalendarDays },
+  { id: 'recipes', label: 'Recettes', Icon: BookOpen },
   { id: 'shopping', label: 'Courses', Icon: ShoppingBasket },
-  { id: 'profile', label: 'Profil', Icon: UserRound },
+  { id: 'inventory', label: 'Stock', Icon: PackageSearch },
 ];
 
 interface BottomNavProps {
@@ -17,8 +17,8 @@ interface BottomNavProps {
 
 export function BottomNav({ activeView, onChange, shoppingCount }: BottomNavProps) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-leaf-100 bg-oat-50/95 px-2 pb-[calc(env(safe-area-inset-bottom)+0.35rem)] pt-2 backdrop-blur">
-      <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
+    <nav className="sticky bottom-0 z-40 mt-auto border-t border-leaf-100 bg-oat-50/95 px-2 pb-[calc(env(safe-area-inset-bottom)+0.45rem)] pt-2 backdrop-blur">
+      <div className="mx-auto grid max-w-md grid-cols-5 gap-0.5">
         {navItems.map(({ id, label, Icon }) => {
           const active = activeView === id;
           return (
@@ -26,15 +26,15 @@ export function BottomNav({ activeView, onChange, shoppingCount }: BottomNavProp
               key={id}
               type="button"
               onClick={() => onChange(id)}
-              className={`relative flex min-h-14 flex-col items-center justify-center rounded-[8px] px-1 text-[0.72rem] font-bold transition ${
+              className={`relative flex min-h-[4.15rem] flex-col items-center justify-center rounded-[8px] px-1 text-[0.72rem] font-bold transition active:scale-[0.98] ${
                 active ? 'bg-leaf-100 text-leaf-700' : 'text-stone-500'
               }`}
               aria-current={active ? 'page' : undefined}
             >
-              <Icon aria-hidden className="mb-1 h-5 w-5" strokeWidth={2.2} />
+              <Icon aria-hidden className="mb-1 h-6 w-6" strokeWidth={2.2} />
               <span>{label}</span>
               {id === 'shopping' && shoppingCount > 0 ? (
-                <span className="absolute right-2 top-1 rounded-full bg-clay-300 px-1.5 text-[0.65rem] leading-5 text-white">
+                <span className="absolute right-2 top-1 min-w-5 rounded-full bg-clay-300 px-1.5 text-center text-[0.65rem] leading-5 text-white">
                   {shoppingCount}
                 </span>
               ) : null}

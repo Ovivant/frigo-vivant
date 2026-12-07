@@ -1,0 +1,4 @@
+frigo-vivant-export-*.json
+*.local
+*.log
+.DS_Store

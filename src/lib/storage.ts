@@ -1,28 +1,83 @@
 import { createDefaultData } from '../data/defaultData';
-import type { AppData } from '../types';
+import { createDefaultPreferenceMemory } from './behavior';
+import { defaultExpirationDateFor, defaultReminderDaysFor, inferFoodCategory } from './foodExpiration';
+import type { AppData, FoodItem, UserProfile } from '../types';
 
 const STORAGE_KEY = 'frigo-vivant:v1';
 const BACKUP_STORAGE_KEY = 'frigo-vivant:v1:backup';
 const SESSION_FALLBACK_KEY = 'frigo-vivant:v1:session';
 
-const normalizeAppData = (parsed: Partial<AppData>): AppData => {
+export const normalizeAppData = (parsed: Partial<AppData>): AppData => {
   const defaults = createDefaultData();
-  const parsedStores = parsed.stores ?? [];
-  const storesById = new Map([...defaults.stores, ...parsedStores].map((store) => [store.id, store]));
+  const source: Partial<AppData> = parsed && typeof parsed === 'object' ? parsed : {};
+  const valueOrDefault = <T>(value: unknown, fallback: T) => (value === undefined ? fallback : value as T);
+  const arrayOrDefault = <T>(value: unknown, fallback: T[]) => (Array.isArray(value) ? value as T[] : fallback);
+
+  const rawProfile = source.profile && typeof source.profile === 'object' ? source.profile as Partial<UserProfile> : {};
+  const rawExpirationDefaults = rawProfile.defaultExpirationDays ?? {};
+  // 120 days was the old built-in pantry estimate. Upgrade that legacy default to one year.
+  const defaultExpirationDays = {
+    ...defaults.profile.defaultExpirationDays,
+    ...rawExpirationDefaults,
+    'Épicerie sèche': rawExpirationDefaults['Épicerie sèche'] === 120 ? 365 : rawExpirationDefaults['Épicerie sèche'] ?? defaults.profile.defaultExpirationDays?.['Épicerie sèche'],
+  };
+  const profile = { ...defaults.profile, ...rawProfile, defaultExpirationDays };
+  const favoriteStores = Array.isArray(rawProfile.favoriteStores) ? rawProfile.favoriteStores : defaults.profile.favoriteStores;
+  const storedStores = arrayOrDefault(source.stores, defaults.stores);
+  const storedLocations = arrayOrDefault(source.storageLocations, defaults.storageLocations);
+  const storageLocations = [
+    ...storedLocations,
+    ...defaults.storageLocations.filter((location) => !storedLocations.some((stored) => stored.id === location.id)),
+  ];
+  const stores = storedStores;
+  const foods = arrayOrDefault(source.foods, defaults.foods).map((food): FoodItem => {
+    const shouldBePantryFood = food.category === 'Épicerie sèche' || inferFoodCategory(food.name) === 'Épicerie sèche';
+    if (!shouldBePantryFood) return food;
+    const addedAt = new Date(`${food.addedAt.slice(0, 10)}T12:00:00`);
+    const expiration = new Date(`${food.expirationDate}T12:00:00`);
+    const initialDays = Math.round((expiration.getTime() - addedAt.getTime()) / 86_400_000);
+    // Only repair the former short automatic estimate, never a user-entered long DDM.
+    if (initialDays < 4 || initialDays > 7) return food;
+    return {
+      ...food,
+      category: 'Épicerie sèche',
+      storageLocationId: food.storageLocationId === 'frigo' ? 'placards' : food.storageLocationId,
+      dateType: 'DDM',
+      expirationDate: defaultExpirationDateFor('Épicerie sèche', profile),
+      reminderDaysBefore: defaultReminderDaysFor('Épicerie sèche'),
+    };
+  });
 
   return {
     ...defaults,
-    ...parsed,
-    profile: { ...defaults.profile, ...parsed.profile },
-    storageLocations: parsed.storageLocations?.length ? parsed.storageLocations : defaults.storageLocations,
-    foods: parsed.foods ?? defaults.foods,
-    shoppingItems: parsed.shoppingItems ?? defaults.shoppingItems,
-    mealSuggestions: parsed.mealSuggestions ?? [],
-    mealPlan: parsed.mealPlan ?? [],
-    consumptionHistory: parsed.consumptionHistory ?? [],
-    stores: Array.from(storesById.values()),
-    storePriceRecords: parsed.storePriceRecords ?? [],
-    updatedAt: parsed.updatedAt ?? defaults.updatedAt,
+    ...source,
+    // Des données déjà enregistrées sans ce champ viennent d'une version antérieure :
+    // la personne utilise déjà l'app, on ne lui remontre pas l'écran d'accueil.
+    onboardingCompleted: typeof source.onboardingCompleted === 'boolean' ? source.onboardingCompleted : Object.keys(source).length > 0,
+    profile: { ...profile, favoriteStores },
+    storageLocations: storageLocations.length ? storageLocations : defaults.storageLocations,
+    foods,
+    shoppingItems: arrayOrDefault(source.shoppingItems, defaults.shoppingItems),
+    mealSuggestions: arrayOrDefault(source.mealSuggestions, []),
+    mealPlan: arrayOrDefault(source.mealPlan, []),
+    consumptionHistory: arrayOrDefault(source.consumptionHistory, []),
+    preferenceMemory: valueOrDefault(source.preferenceMemory, createDefaultPreferenceMemory()),
+    recipeBookSources: arrayOrDefault(source.recipeBookSources, defaults.recipeBookSources),
+    bookRecipes: arrayOrDefault(source.bookRecipes, defaults.bookRecipes),
+    importedRecipes: arrayOrDefault(source.importedRecipes, []),
+    stores,
+    storePriceRecords: arrayOrDefault(source.storePriceRecords, []),
+    purchaseHistory: arrayOrDefault(source.purchaseHistory, []),
+    gardenActivities: arrayOrDefault(source.gardenActivities, []),
+    usageStats: source.usageStats && typeof source.usageStats === 'object'
+      ? {
+          appSessions: Math.max(0, Number(source.usageStats.appSessions) || 0),
+          lastSessionAt: source.usageStats.lastSessionAt,
+          surpriseRecipeIds: arrayOrDefault(source.usageStats.surpriseRecipeIds, []),
+        }
+      : defaults.usageStats,
+    calendarEventLinks: arrayOrDefault(source.calendarEventLinks, []),
+    updatedAt: typeof source.updatedAt === 'string' ? source.updatedAt : defaults.updatedAt,
   };
 };
 
@@ -39,9 +94,17 @@ const parseStoredData = (raw: string | null): AppData | null => {
 export const loadAppData = (): AppData => {
   if (typeof window === 'undefined') return createDefaultData();
 
-  const primary = parseStoredData(window.localStorage.getItem(STORAGE_KEY));
-  const backup = parseStoredData(window.localStorage.getItem(BACKUP_STORAGE_KEY));
-  const sessionFallback = parseStoredData(window.sessionStorage.getItem(SESSION_FALLBACK_KEY));
+  const readStorage = (storage: Storage, key: string) => {
+    try {
+      return parseStoredData(storage.getItem(key));
+    } catch {
+      return null;
+    }
+  };
+
+  const primary = readStorage(window.localStorage, STORAGE_KEY);
+  const backup = readStorage(window.localStorage, BACKUP_STORAGE_KEY);
+  const sessionFallback = readStorage(window.sessionStorage, SESSION_FALLBACK_KEY);
 
   const candidates = [primary, backup, sessionFallback].filter(Boolean) as AppData[];
   if (candidates.length) return candidates.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0];
@@ -49,8 +112,7 @@ export const loadAppData = (): AppData => {
   return createDefaultData();
 };
 
-export const saveAppData = (data: AppData): AppData => {
-  const nextData = { ...data, updatedAt: new Date().toISOString() };
+export const persistAppData = (nextData: AppData): AppData => {
   if (typeof window === 'undefined') return nextData;
 
   const payload = JSON.stringify(nextData);
@@ -58,10 +120,38 @@ export const saveAppData = (data: AppData): AppData => {
     window.localStorage.setItem(STORAGE_KEY, payload);
     window.localStorage.setItem(BACKUP_STORAGE_KEY, payload);
   } catch {
-    window.sessionStorage.setItem(SESSION_FALLBACK_KEY, payload);
+    try {
+      window.sessionStorage.setItem(SESSION_FALLBACK_KEY, payload);
+    } catch {
+      // Safari can also reject session storage in private contexts. The in-memory React state remains usable.
+    }
   }
 
   return nextData;
+};
+
+export const saveAppData = (data: AppData): AppData => {
+  const previous = Date.parse(data.updatedAt);
+  return persistAppData({ ...data, updatedAt: new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0)).toISOString() });
+};
+
+export const hasLocalAppData = () => {
+  try { return Boolean(window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem(BACKUP_STORAGE_KEY) || window.sessionStorage.getItem(SESSION_FALLBACK_KEY)); }
+  catch { return false; }
+};
+
+export const preserveRecoverySnapshot = (data: AppData): boolean => {
+  try {
+    window.localStorage.setItem(`frigo-vivant:recovery:${Date.now()}`, JSON.stringify(data));
+    return true;
+  } catch { return false; }
+};
+
+export const latestRecoverySnapshot = (): AppData | null => {
+  try {
+    const keys = Object.keys(window.localStorage).filter((key) => key.startsWith('frigo-vivant:recovery:')).sort().reverse();
+    return keys.length ? normalizeAppData(JSON.parse(window.localStorage.getItem(keys[0]) || 'null')) : null;
+  } catch { return null; }
 };
 
 export const exportAppData = (data: AppData) => {
