@@ -1,7 +1,7 @@
 import { ArrowRight, ShoppingBasket, Sparkles } from 'lucide-react';
 import type { ConsumptionHistoryItem, FoodItem, MealSuggestion, UserProfile } from '../types';
 import { daysUntil, sortByExpiration } from '../lib/date';
-import { foodHealthCue } from '../lib/health';
+import { foodHealthCue, isWarningCue } from '../lib/health';
 import { StatusPill } from '../components/StatusPill';
 
 interface HomePageProps {
@@ -36,7 +36,7 @@ export function HomePage({ profile, foods, mealSuggestions, shoppingCount, consu
     <>
       <section className="app-panel overflow-hidden">
         <div className="bg-leaf-600 px-4 py-5 text-white">
-          <p className="text-sm font-bold opacity-90">Bonjour {profile.name}</p>
+          <p className="text-sm font-bold opacity-90">{profile.name ? `Bonjour ${profile.name}` : 'Bonjour'}</p>
           <h2 className="mt-1 text-2xl font-black leading-tight">On part de ce que tu as déjà.</h2>
           <p className="mt-2 text-sm leading-6 text-leaf-50">
             Une cuisine simple, locale quand c’est possible, et un frigo qui aide sans juger.
@@ -72,7 +72,7 @@ export function HomePage({ profile, foods, mealSuggestions, shoppingCount, consu
                     {food.quantity} {food.unit} · {food.expirationDate}
                   </p>
                 </div>
-                <StatusPill cue={foodHealthCue(food, profile)} tone={foodHealthCue(food, profile).startsWith('Attention') ? 'warning' : 'health'} />
+                <StatusPill cue={foodHealthCue(food, profile)} tone={isWarningCue(foodHealthCue(food, profile)) ? 'warning' : 'health'} />
               </div>
             </div>
           ))}

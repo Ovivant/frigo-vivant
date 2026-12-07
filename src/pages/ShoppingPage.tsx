@@ -79,7 +79,7 @@ export function ShoppingPage({
   };
 
   const parseTicket = (text: string) => {
-    const parsed = parseTicketText(text, profile.favoriteStores[0] ?? '');
+    const parsed = parseTicketText(text, profile.favoriteStores[0] ?? '', profile.favoriteStores);
     setTicketItems(parsed);
     setScanMessage(parsed.length ? `${parsed.length} produit${parsed.length > 1 ? 's' : ''} détecté${parsed.length > 1 ? 's' : ''}.` : 'Aucun produit détecté.');
   };
@@ -195,7 +195,7 @@ export function ShoppingPage({
               setTicketText(event.target.value);
               parseTicket(event.target.value);
             }}
-            placeholder={'Texte du ticket détecté ou saisi\nEx. endives bio 0,350kg frigo DDM 6j bio Rayols prix 2,07 prixkg 5,90'}
+            placeholder={'Texte du ticket détecté ou saisi\nEx. endives bio 0,350kg frigo DDM 6j bio marché prix 2,07 prixkg 5,90'}
           />
 
           <div className="grid grid-cols-2 gap-2">
@@ -263,6 +263,10 @@ export function ShoppingPage({
             </p>
           ) : null}
         </div>
+
+        {!stores.length ? (
+          <p className="text-sm leading-6 text-stone-600">Aucun magasin pour l’instant. Ajoute tes magasins favoris dans Profil.</p>
+        ) : null}
 
         {stores.map((store) => {
           const open = isStoreOpen(store, now);

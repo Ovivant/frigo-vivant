@@ -39,7 +39,7 @@ export function ProfilePage({
     <>
       <section className="app-panel p-4">
         <p className="text-sm font-bold text-leaf-700">Profil</p>
-        <h2 className="text-2xl font-black text-stone-950">Préférences de Goulven</h2>
+        <h2 className="text-2xl font-black text-stone-950">{profile.name ? `Préférences de ${profile.name}` : 'Mes préférences'}</h2>
         <p className="mt-2 text-sm leading-6 text-stone-600">
           Tout reste local sur l’appareil. L’export JSON prépare la future migration vers une app iPhone locale.
         </p>
@@ -48,7 +48,7 @@ export function ProfilePage({
       <section className="app-panel space-y-4 p-4">
         <h3 className="text-lg font-black text-stone-950">Alimentation</h3>
         <label className="field-label">
-          Nom
+          Prénom
           <input className="field mt-1" value={profile.name} onChange={(event) => update('name', event.target.value)} />
         </label>
         <label className="field-label">
@@ -61,6 +61,16 @@ export function ProfilePage({
             className="field mt-1"
             value={profile.forbiddenFoods.join(', ')}
             onChange={(event) => update('forbiddenFoods', splitList(event.target.value))}
+            placeholder="Ex. porc, alcool"
+          />
+        </label>
+        <label className="field-label">
+          Allergies
+          <input
+            className="field mt-1"
+            value={(profile.allergies ?? []).join(', ')}
+            onChange={(event) => update('allergies', splitList(event.target.value))}
+            placeholder="Ex. arachide, fruits à coque, crustacés"
           />
         </label>
         <label className="field-label">

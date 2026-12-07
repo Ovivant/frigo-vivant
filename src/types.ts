@@ -40,9 +40,9 @@ export type HealthCue =
   | 'Utilise un aliment à consommer vite'
   | 'Attention : contient beaucoup de gluten'
   | 'Attention : contient beaucoup de lactose'
-  | 'Non adapté : contient de l’avoine'
-  | 'Non adapté : contient du bœuf'
-  | 'Non adapté : contient du jambon';
+  | `À limiter : ${string}`
+  | `Non adapté : ${string}`
+  | `Allergie : ${string}`;
 
 export interface UserProfile {
   id: string;
@@ -52,6 +52,7 @@ export interface UserProfile {
   managedMeals: string[];
   dietNotes: string;
   forbiddenFoods: string[];
+  allergies: string[];
   limitedFoods: string[];
   goals: string[];
   preferences: {
@@ -161,6 +162,8 @@ export interface StorePriceRecord {
 }
 
 export interface AppData {
+  /** false tant que l'écran d'accueil du premier lancement n'a pas été validé. */
+  onboardingCompleted: boolean;
   profile: UserProfile;
   foods: FoodItem[];
   storageLocations: StorageLocation[];

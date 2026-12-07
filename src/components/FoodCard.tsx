@@ -1,7 +1,7 @@
 import { Check, Copy, Edit3, Minus, MoveRight, Plus, Snowflake, Star, Trash2 } from 'lucide-react';
 import type { FoodItem, StorageLocation } from '../types';
 import { getUrgencyLabel, getUrgencyLevel, urgencyClasses } from '../lib/date';
-import { foodHealthCue } from '../lib/health';
+import { foodHealthCue, isWarningCue } from '../lib/health';
 import { formatCurrency, formatQuantity } from '../lib/format';
 import type { UserProfile } from '../types';
 import { StatusPill } from './StatusPill';
@@ -101,7 +101,7 @@ export function FoodCard({
         <div className="flex flex-wrap gap-2">
           {food.isOrganic ? <StatusPill cue="Bio" /> : null}
           {food.isLocal ? <StatusPill cue="Local" /> : null}
-          <StatusPill cue={cue} tone={cue.startsWith('Attention') || cue.startsWith('Non adapté') ? 'warning' : 'health'} />
+          <StatusPill cue={cue} tone={isWarningCue(cue) ? 'warning' : 'health'} />
         </div>
 
         <p className="text-sm leading-6 text-stone-600">

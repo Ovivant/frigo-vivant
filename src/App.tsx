@@ -3,9 +3,10 @@ import { Layout } from './components/Layout';
 import { HomePage } from './pages/HomePage';
 import { InventoryPage } from './pages/InventoryPage';
 import { MealsPage } from './pages/MealsPage';
+import { OnboardingPage, type OnboardingAnswers } from './pages/OnboardingPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ShoppingPage } from './pages/ShoppingPage';
-import { createDefaultData } from './data/defaultData';
+import { createDefaultData, withStoresFor } from './data/defaultData';
 import { isoInDays } from './lib/date';
 import { newId } from './lib/format';
 import { generateMealSuggestions } from './lib/meals';
@@ -160,7 +161,7 @@ function App() {
   };
 
   const addFoodsFromManualScan = (rawText: string) => {
-    importTicketItems(parseTicketText(rawText, data.profile.favoriteStores[0] ?? ''));
+    importTicketItems(parseTicketText(rawText, data.profile.favoriteStores[0] ?? '', data.profile.favoriteStores));
   };
 
   const importTicketItems = (items: ParsedTicketItem[]) => {
@@ -469,17 +470,40 @@ function App() {
   };
 
   const updateProfile = (profile: UserProfile) => {
-    updateData((current) => ({ ...current, profile }));
+    updateData((current) => ({ ...current, profile, stores: withStoresFor(current.stores, profile.favoriteStores) }));
+  };
+
+  const completeOnboarding = (answers: OnboardingAnswers) => {
+    updateData((current) => ({
+      ...current,
+      onboardingCompleted: true,
+      profile: {
+        ...current.profile,
+        name: answers.name,
+        forbiddenFoods: answers.forbiddenFoods,
+        allergies: answers.allergies,
+        favoriteStores: answers.favoriteStores,
+        preferences: answers.preferences,
+      },
+      stores: withStoresFor(current.stores, answers.favoriteStores),
+    }));
+    setActiveView('home');
   };
 
   const importData = async (file: File) => {
     const imported = await parseImportedAppData(file);
-    setData(saveAppData(imported));
+    setData(saveAppData({ ...imported, onboardingCompleted: true }));
   };
 
-  const resetDemoData = () => {
+  const resetAllData = () => {
+    if (!window.confirm('Effacer toutes tes données (aliments, courses, profil) et recommencer ? Pense à exporter une sauvegarde avant.')) return;
     setData(saveAppData(createDefaultData()));
+    setActiveView('home');
   };
+
+  if (!data.onboardingCompleted) {
+    return <OnboardingPage onComplete={completeOnboarding} onImport={importData} />;
+  }
 
   return (
     <Layout activeView={activeView} onChangeView={setActiveView} shoppingCount={shoppingCount}>
@@ -519,6 +543,7 @@ function App() {
 
       {activeView === 'meals' ? (
         <MealsPage
+          profile={data.profile}
           suggestions={data.mealSuggestions}
           onGenerate={generateSuggestions}
           onCook={cookMeal}
@@ -553,8 +578,8 @@ function App() {
             onExport={() => exportAppData(data)}
             onImport={importData}
           />
-          <button type="button" className="secondary-button w-full" onClick={resetDemoData}>
-            Réinitialiser les données d’exemple
+          <button type="button" className="danger-button w-full" onClick={resetAllData}>
+            Tout effacer et recommencer
           </button>
         </>
       ) : null}

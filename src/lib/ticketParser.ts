@@ -43,28 +43,43 @@ const inferStorage = (value: string, category: FoodCategory) => {
   return 'frigo';
 };
 
-const inferStore = (value: string, fallback: string) => {
-  if (/rayols/i.test(value)) return 'Les Rayols';
-  if (/biocoop/i.test(value)) return 'Biocoop';
-  if (/super\s*u/i.test(value)) return 'Super U';
-  if (/lidl/i.test(value)) return 'Lidl';
-  if (/marché|marche/i.test(value)) return 'Marché';
-  if (/fourche/i.test(value)) return 'La Fourche';
-  return fallback;
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Enseignes courantes reconnues sur un ticket, en plus des magasins de la personne. */
+const COMMON_STORES: Array<[RegExp, string]> = [
+  [/biocoop/i, 'Biocoop'],
+  [/super\s*u/i, 'Super U'],
+  [/lidl/i, 'Lidl'],
+  [/carrefour/i, 'Carrefour'],
+  [/leclerc/i, 'Leclerc'],
+  [/intermarch[ée]/i, 'Intermarché'],
+  [/auchan/i, 'Auchan'],
+  [/marché|marche/i, 'Marché'],
+];
+
+const storePattern = (name: string) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(name.trim())}(?![\\p{L}\\p{N}])`, 'giu');
+
+const inferStore = (value: string, fallback: string, knownStores: string[]) => {
+  const own = knownStores.find((store) => store.trim() && storePattern(store).test(value));
+  if (own) return own;
+  return COMMON_STORES.find(([pattern]) => pattern.test(value))?.[1] ?? fallback;
 };
 
-const cleanProductName = (line: string) =>
-  line
+const cleanProductName = (line: string, knownStores: string[]) =>
+  knownStores
+    .filter((store) => store.trim())
+    .reduce((value, store) => value.replace(storePattern(store), ''), line)
     .replace(/\d{4}-\d{2}-\d{2}/g, '')
     .replace(/\b(?:DLC|DDM)\s*\d+\s*j\b/gi, '')
     .replace(/\bprixkg\s*\d+(?:[,.]\d+)?\b/gi, '')
     .replace(/\bprix\s*\d+(?:[,.]\d+)?\b/gi, '')
     .replace(/\b\d+(?:[,.]\d+)?\s*(kg|g|l|ml)\b/gi, '')
-    .replace(/\b(bio|ab|rayols|biocoop|super\s*u|lidl|marché|marche|fourche|frigo|placard|placards|fruitier|congelateur|congélateur)\b/gi, '')
+    .replace(/\b(bio|ab|biocoop|super\s*u|lidl|carrefour|leclerc|intermarché|auchan|marché|marche|frigo|placard|placards|fruitier|congelateur|congélateur)\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 
-export const parseTicketText = (rawText: string, fallbackStore = ''): ParsedTicketItem[] =>
+export const parseTicketText = (rawText: string, fallbackStore = '', knownStores: string[] = []): ParsedTicketItem[] =>
   rawText
     .split('\n')
     .map((line) => line.trim())
@@ -89,7 +104,7 @@ export const parseTicketText = (rawText: string, fallbackStore = ''): ParsedTick
       return {
         id: `ticket-${Date.now()}-${index}`,
         rawLine: line,
-        name: cleanProductName(line) || line,
+        name: cleanProductName(line, knownStores) || line,
         category,
         quantity,
         unit,
@@ -99,7 +114,7 @@ export const parseTicketText = (rawText: string, fallbackStore = ''): ParsedTick
         isOrganic: /\b(bio|ab)\b/i.test(line),
         hasGluten,
         storageHint: inferStorage(line, category),
-        store: inferStore(line, fallbackStore),
+        store: inferStore(line, fallbackStore, knownStores),
         expirationDate: date ?? (Number.isFinite(relativeDateDays) ? isoInDays(relativeDateDays) : isoInDays(category === 'Épicerie sèche' ? 90 : 6)),
         dateType: /DDM/i.test(line) || category === 'Épicerie sèche' ? 'DDM' : 'DLC',
         notes: hasGluten ? 'Gluten à limiter.' : 'Import ticket.',
